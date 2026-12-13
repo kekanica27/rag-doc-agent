@@ -1,6 +1,6 @@
 # FastAPI_RAG
 
-A FastAPI application for asking questions about uploaded PDF and text documents. It provides direct document endpoints and a LangGraph agent that can list, search, summarize and compare the uploaded documents, with calculator tools, conversation summaries, and SQLite checkpoint persistence. An MCP server offers document search to other clients.
+A FastAPI application for asking questions about uploaded PDF and text documents. It provides direct document endpoints and a LangGraph agent that can list, search, summarize and compare the uploaded documents, with conversation summaries and SQLite checkpoint persistence. An MCP server offers document search to other clients.
 
 ## Requirements
 
@@ -113,7 +113,6 @@ Uses the LangGraph agent, which chooses between these tools:
 | `search_documents` | Find passages in all documents, or only the named ones |
 | `summarize_document` | Summarize one whole document |
 | `compare_documents` | Get passages on one topic from each of several documents |
-| Calculator tools | Sum, multiply, factorial |
 
 Supply a stable `thread_id` to continue a conversation; state is persisted in the configured SQLite checkpoint database (`checkpoint.db` by default).
 
