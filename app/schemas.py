@@ -1,0 +1,44 @@
+from pydantic import BaseModel, Field, ConfigDict, field_validator
+from typing import List, NotRequired
+from langgraph.graph import MessagesState
+
+class Sources(BaseModel):
+    document_name: str
+    page: int
+
+class AskResponse(BaseModel):
+    answer: str
+    sources: List[Sources]
+
+class AgentAskRequest(BaseModel):
+    model_config= ConfigDict(str_strip_whitespace=True)
+
+    question: str = Field(min_length=1)
+    thread_id: str = Field(min_length=1)
+
+class DocumentAskRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    question: str = Field(min_length=1)
+    top_k: int = Field(ge=1, le=10, default=3)
+
+class MultiDocumentSearchRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    question: str = Field(min_length=1)
+    document_ids: List[str] | None = Field(default=None, min_length=1, max_length=100)
+    top_k: int = Field(ge=1, le=10, default=3)
+
+    @field_validator("document_ids")
+    @classmethod
+    def reject_blank_document_ids(cls, document_ids):
+        if document_ids is not None and any(not document_id for document_id in document_ids):
+            raise ValueError("document_ids cannot contain empty values")
+        return document_ids
+
+class DocumentSummaryResponse(BaseModel):
+    document_id: str
+    summary: str
+    sources: List[Sources]
+
+class AgentState(MessagesState):
+    summary: NotRequired[str]
+    summarized_message_count: NotRequired[int]
