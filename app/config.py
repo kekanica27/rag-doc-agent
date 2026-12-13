@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     checkpoint_db_path: Path = PROJECT_ROOT / "checkpoint.db"
     document_db_path: Path = PROJECT_ROOT / "documents.db"
     uploads_directory: Path = PROJECT_ROOT / "data" / "uploads"
+    max_upload_mb: int = Field(default=20, ge=1)
 
 settings = Settings()
 

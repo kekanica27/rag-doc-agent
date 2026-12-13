@@ -12,7 +12,8 @@ from app.config import settings
 class FakeChatModel(BaseChatModel):
     """Plays back scripted messages, then fixed text. Counts one token per word."""
 
-    script: list[AIMessage] = []
+    script: list[AIMessage | Exception] = []
+    model_config = {"arbitrary_types_allowed": True}
 
     @property
     def _llm_type(self) -> str:
@@ -26,6 +27,8 @@ class FakeChatModel(BaseChatModel):
 
     def _generate(self, messages, stop=None, run_manager=None, **kwargs):
         message = self.script.pop(0) if self.script else AIMessage(content="fake answer")
+        if isinstance(message, Exception):
+            raise message
         return ChatResult(generations=[ChatGeneration(message=message)])
 
 

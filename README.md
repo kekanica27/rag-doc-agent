@@ -6,6 +6,7 @@ A FastAPI application for asking questions about uploaded PDF and text documents
 
 - Python 3.12
 - Ollama running locally with the configured model available
+- Node.js 22 for the web interface
 
 ## Setup
 
@@ -39,6 +40,32 @@ uvicorn app.main:app --reload
 
 The API is available at `http://127.0.0.1:8000`. Interactive API documentation is at `http://127.0.0.1:8000/docs`.
 
+## Web interface
+
+A React and TypeScript app in `frontend/`: upload and manage documents, and chat with the agent while its steps, answer and sources stream in. Build it once and FastAPI serves it at `http://127.0.0.1:8000` (restart the server after the first build):
+
+```bash
+cd frontend
+npm install
+npm run build
+```
+
+To work on the interface, keep FastAPI running and start the development server in a second terminal. It reloads on every change and passes API calls to port 8000:
+
+```bash
+cd frontend
+npm run dev
+```
+
+Without a build, `/` opens the API documentation.
+
+| File | Contents |
+| --- | --- |
+| `src/api.ts` | Typed API client and stream reader |
+| `src/useChat.ts` | Conversation state |
+| `src/Chat.tsx`, `src/Documents.tsx` | The two panels |
+| `src/styles.css` | All styling; colours are variables at the top |
+
 ## Test
 
 ```bash
@@ -53,7 +80,7 @@ The local upload source accepts PDF and UTF-8 TXT files. Uploaded documents are 
 
 ### `POST /documents`
 
-Upload and index a document using multipart form field `file`:
+Upload and index a document using multipart form field `file`. Files can be up to 20 MB (`MAX_UPLOAD_MB`):
 
 ```bash
 curl -F "file=@notes.pdf" http://127.0.0.1:8000/documents
@@ -133,6 +160,22 @@ Returns the answer, the sources the tools used, and the tool calls the agent mad
   "steps": [{"tool": "search_documents", "arguments": {"query": "launch budget"}}]
 }
 ```
+
+### `POST /agent/stream`
+
+Takes the same request as `/agent/ask` and streams one JSON object per line as the agent works:
+
+```json
+{"type": "step", "tool": "search_documents", "arguments": {"query": "launch budget"}}
+{"type": "token", "text": "The "}
+{"type": "done", "question": "...", "answer": "...", "sources": [], "steps": []}
+```
+
+If the run fails, the last line is `{"type": "error", "detail": "..."}`.
+
+### `GET /agent/threads/{thread_id}`
+
+Returns the conversation so far as a list of questions with their answers, sources and steps. `answer` is `null` when a run was interrupted.
 
 ## MCP server
 

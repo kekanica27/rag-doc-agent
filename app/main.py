@@ -1,13 +1,16 @@
 from fastapi import FastAPI, Request, Depends, HTTPException, UploadFile, File
-from starlette.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
+from starlette.responses import JSONResponse, RedirectResponse, StreamingResponse
+from starlette.staticfiles import StaticFiles
 from app.logging_config import setup_logging
 from app.rag.ingestion import load_vector_store
 from contextlib import asynccontextmanager
 from app.services.rag_service import generate_response, GenerationError, RetrievalError
-from app.schemas import AskResponse, AgentAskRequest, AgentAskResponse, DocumentSummaryResponse, DocumentAskRequest, MultiDocumentSearchRequest
-from app.config import settings
+from app.schemas import AskResponse, AgentAskRequest, AgentAskResponse, ConversationTurn, DocumentSummaryResponse, DocumentAskRequest, MultiDocumentSearchRequest
+from app.config import PROJECT_ROOT, settings
 from app.rag.ollama_client import OllamaClient
 from app.agents.agent import create_rag_agent, describe_turn
+from app.agents.streaming import conversation_turns, stream_answer
 from app.agents.tools.documents import create_document_tools
 from app.services import document_service
 from app.documents import (LocalUploadSource, initialize_document_db, list_documents,
@@ -48,16 +51,13 @@ async def retrieval_exception_handler(request: Request, exc: RetrievalError):
 async def generation_exception_handler(request: Request, exc: GenerationError):
     return JSONResponse(status_code=502, content={'detail': 'Failed to generate answer'})
 
-@app.get("/")
-def read_root():
-    return {"message": "Hello"}
-
 @app.post("/documents", status_code=201)
 async def upload_document(req: Request, file: UploadFile = File(...)):
     source = await req.app.state.local_upload_source.receive(file, req.app.state.uploads_directory)
     stored_path = next(req.app.state.uploads_directory.glob(f"{source.document_id}.*"), None)
     try:
-        chunks = ingest_source(source, req.app.state.vector_store)
+        # Parsing and embedding take a while; a worker thread keeps the app responsive.
+        chunks = await run_in_threadpool(ingest_source, source, req.app.state.vector_store)
         save_document_record(req.app.state.document_db_path, source)
     except HTTPException:
         if stored_path:
@@ -168,3 +168,25 @@ async def agent_ask(request: AgentAskRequest, req: Request):
         "thread_id": request.thread_id,
         **describe_turn(response["messages"]),
     }
+
+@app.post("/agent/stream")
+def agent_stream(request: AgentAskRequest, req: Request):
+    return StreamingResponse(
+        stream_answer(req.app.state.agent, request.question, request.thread_id),
+        media_type="application/x-ndjson",
+    )
+
+@app.get("/agent/threads/{thread_id}", response_model=list[ConversationTurn])
+async def agent_thread(thread_id: str, req: Request):
+    state = await req.app.state.agent.aget_state({"configurable": {"thread_id": thread_id}})
+    return conversation_turns(state.values.get("messages", []))
+
+
+# Registered last so it never hides an API route.
+FRONTEND_BUILD = PROJECT_ROOT / "frontend" / "dist"
+if FRONTEND_BUILD.is_dir():
+    app.mount("/", StaticFiles(directory=FRONTEND_BUILD, html=True))
+else:
+    @app.get("/", include_in_schema=False)
+    def read_root():
+        return RedirectResponse("/docs")

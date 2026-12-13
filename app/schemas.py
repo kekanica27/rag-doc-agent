@@ -24,6 +24,12 @@ class AgentAskResponse(BaseModel):
     sources: List[AgentSource]
     steps: List[AgentStep]
 
+class ConversationTurn(BaseModel):
+    question: str
+    answer: str | None  # None when the run was interrupted
+    sources: List[AgentSource]
+    steps: List[AgentStep]
+
 class AgentAskRequest(BaseModel):
     model_config= ConfigDict(str_strip_whitespace=True)
 

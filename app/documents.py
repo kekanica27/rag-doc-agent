@@ -11,6 +11,7 @@ import sqlite3
 from fastapi import HTTPException, UploadFile
 from pypdf import PdfReader
 
+from app.config import settings
 from app.rag.ingestion import split_pages, prepare_documents
 
 
@@ -37,7 +38,10 @@ class LocalUploadSource:
         suffix = Path(name).suffix.lower()
         if not name or suffix not in {".pdf", ".txt"}:
             raise HTTPException(status_code=415, detail="Only PDF and TXT documents are supported")
-        content = await upload.read()
+        max_bytes = settings.max_upload_mb * 1024 * 1024
+        content = await upload.read(max_bytes + 1)
+        if len(content) > max_bytes:
+            raise HTTPException(status_code=413, detail=f"Documents can be at most {settings.max_upload_mb} MB")
         if not content:
             raise HTTPException(status_code=400, detail="Uploaded document is empty")
         document_id = str(uuid4())

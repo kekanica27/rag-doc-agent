@@ -1,4 +1,5 @@
 """Upload, search, summarize and compare through the real API, agent graph and a temporary Chroma store."""
+import json
 import re
 import zlib
 
@@ -9,6 +10,7 @@ from langchain_core.embeddings import Embeddings
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from app.agents.agent import HISTORY_TOKEN_LIMIT, recent_history
+from app.config import settings
 from app.main import app
 from app.mcp_server import server as mcp_server
 from app.services.document_service import generate_summary, group_texts
@@ -139,6 +141,55 @@ def test_summary_is_generated_once_and_removed_with_the_document(client):
     assert client.post(f"/documents/{document_id}/summary").status_code == 404
     _, outputs = ask_agent(client, ("search_documents", {"query": "Heron launch budget"}), ("list_documents", {}))
     assert outputs == ["No relevant passages were found.", "No documents have been uploaded yet."]
+
+
+def stream(client, *script, thread_id="s"):
+    app.state.llm_client.client.script = list(script)
+    response = client.post("/agent/stream", json={"question": "Summarize it", "thread_id": thread_id})
+    assert response.status_code == 200
+    return [json.loads(line) for line in response.text.splitlines()]
+
+
+def test_stream_reports_steps_then_answer_without_leaking_tool_output(client):
+    upload(client, "heron.txt", HERON)
+    arguments = {"document_name": "heron.txt"}
+    call = AIMessage(content="", tool_calls=[{"name": "summarize_document", "args": arguments, "id": "1"}])
+
+    events = stream(client, call, AIMessage(content="It is about Heron."))
+
+    step = {"tool": "summarize_document", "arguments": arguments}
+    turn = {
+        "question": "Summarize it",
+        "answer": "It is about Heron.",
+        "sources": [{"document_name": "heron.txt", "page": None}],
+        "steps": [step],
+    }
+    assert events == [
+        {"type": "step", **step},
+        {"type": "token", "text": "It is about Heron."},
+        {"type": "done", **turn},
+    ]
+    assert client.get("/agent/threads/s").json() == [turn]
+
+
+def test_interrupted_run_reports_an_error_and_leaves_the_thread_usable(client):
+    events = stream(client, RuntimeError("model is down"))
+    assert [item["type"] for item in events] == ["error"]
+    assert "model is down" not in events[0]["detail"]
+
+    assert stream(client, AIMessage(content="back"))[-1]["answer"] == "back"
+    assert [turn["answer"] for turn in client.get("/agent/threads/s").json()] == [None, "back"]
+
+
+def test_unknown_thread_is_empty(client):
+    assert client.get("/agent/threads/nothing-here").json() == []
+
+
+def test_upload_over_the_limit_is_rejected(client, monkeypatch):
+    monkeypatch.setattr(settings, "max_upload_mb", 0)
+    response = client.post("/documents", files={"file": ("big.txt", b"x", "text/plain")})
+    assert response.status_code == 413
+    assert client.get("/documents").json() == []
 
 
 class RecordingLLM:
