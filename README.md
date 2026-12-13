@@ -1,6 +1,6 @@
 # FastAPI_RAG
 
-A FastAPI application for asking questions about a local PDF collection. It provides a direct retrieval endpoint and a LangGraph agent endpoint with MCP document search, calculator tools, conversation summaries, and SQLite checkpoint persistence.
+A FastAPI application for asking questions about uploaded PDF and text documents. It provides direct document endpoints and a LangGraph agent that can list, search, summarize and compare the uploaded documents, with calculator tools, conversation summaries, and SQLite checkpoint persistence. An MCP server offers document search to other clients.
 
 ## Requirements
 
@@ -29,7 +29,7 @@ The app reads optional settings from `.env`. To change a default, copy the examp
 cp .env.example .env
 ```
 
-A fresh clone has no indexed documents; upload one with `POST /documents` (see below). The vector store (`chroma_db/`), uploads and SQLite databases are created at runtime and are not committed. The agent starts the `python_docs` MCP server as a local subprocess when the application starts. Run commands from the project root so `.env` and relative paths resolve as expected.
+A fresh clone has no indexed documents; upload one with `POST /documents` (see below). The vector store (`chroma_db/`), uploads and SQLite databases are created at runtime and are not committed. Run commands from the project root so `.env` and relative paths resolve as expected.
 
 ## Run
 
@@ -45,7 +45,7 @@ The API is available at `http://127.0.0.1:8000`. Interactive API documentation i
 python -m pytest
 ```
 
-The tests replace Ollama, the embedding model and the MCP server with fakes, so they run offline in a few seconds and do not touch your local databases.
+The tests replace Ollama and the embedding model with fakes, so they run offline in a few seconds and do not touch your local databases.
 
 ## Document API
 
@@ -97,7 +97,7 @@ Ask a question across several uploaded documents. Takes the same fields plus an 
 
 ### `POST /documents/{document_id}/summary`
 
-Generate a summary from that document's indexed text. The response includes source page references.
+Generate a summary from that document's indexed text. Documents too long for one prompt are summarized section by section and then combined. The result is stored, so repeat requests are immediate. The response includes source page references.
 
 Document ingestion normalizes source files into a source document before parsing, chunking, and embedding. This keeps local upload handling separate from the shared RAG pipeline so a future Drive adapter can feed the same ingestion path.
 
@@ -105,20 +105,42 @@ Document ingestion normalizes source files into a source document before parsing
 
 ### `POST /agent/ask`
 
-Uses the LangGraph agent, which can call the MCP `document_search` tool and local calculator tools. Supply a stable `thread_id` to continue a conversation; state is persisted in the configured SQLite checkpoint database (`checkpoint.db` by default).
+Uses the LangGraph agent, which chooses between these tools:
+
+| Tool | Purpose |
+| --- | --- |
+| `list_documents` | Show which documents are available |
+| `search_documents` | Find passages in all documents, or only the named ones |
+| `summarize_document` | Summarize one whole document |
+| `compare_documents` | Get passages on one topic from each of several documents |
+| Calculator tools | Sum, multiply, factorial |
+
+Supply a stable `thread_id` to continue a conversation; state is persisted in the configured SQLite checkpoint database (`checkpoint.db` by default).
 
 ```json
 {
-  "question": "How are functions defined in Python?",
+  "question": "What is the launch budget?",
   "thread_id": "conversation-1"
 }
 ```
 
-Returns the answer and thread ID:
+Returns the answer, the sources the tools used, and the tool calls the agent made. `page` is `null` when a whole document was summarized.
 
 ```json
 {
   "answer": "...",
-  "thread_id": "conversation-1"
+  "thread_id": "conversation-1",
+  "sources": [{"document_name": "heron.txt", "page": 1}],
+  "steps": [{"tool": "search_documents", "arguments": {"query": "launch budget"}}]
 }
 ```
+
+## MCP server
+
+Other MCP clients can list and search the uploaded documents through a stdio server:
+
+```bash
+python -m app.mcp_server.server
+```
+
+It opens the same database and vector store as the app. The app's own agent calls the same functions directly, so it does not need this server running.

@@ -15,8 +15,8 @@ async def ask(question: str) -> None:
 
 @pytest.mark.asyncio
 async def test_conversation_and_summary_survive_restart():
-    # 900 words per question passes the 2000-token limit on the third one.
-    long_question = "word " * 900
+    # 1,800 words per question passes the 4,000-token limit on the third one.
+    long_question = "word " * 1800
 
     async with LifespanManager(app):
         for _ in range(3):

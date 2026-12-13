@@ -1,4 +1,4 @@
-"""Keep the suite offline: no Ollama, embedding model, MCP subprocess or real databases."""
+"""Keep the suite offline: no Ollama, embedding model or real databases."""
 from unittest.mock import Mock
 
 import pytest
@@ -10,7 +10,9 @@ from app.config import settings
 
 
 class FakeChatModel(BaseChatModel):
-    """Answers every message with fixed text and counts one token per word."""
+    """Plays back scripted messages, then fixed text. Counts one token per word."""
+
+    script: list[AIMessage] = []
 
     @property
     def _llm_type(self) -> str:
@@ -23,7 +25,8 @@ class FakeChatModel(BaseChatModel):
         return sum(len(str(message.content).split()) for message in messages)
 
     def _generate(self, messages, stop=None, run_manager=None, **kwargs):
-        return ChatResult(generations=[ChatGeneration(message=AIMessage(content="fake answer"))])
+        message = self.script.pop(0) if self.script else AIMessage(content="fake answer")
+        return ChatResult(generations=[ChatGeneration(message=message)])
 
 
 class FakeLLMClient:
@@ -40,10 +43,6 @@ class FakeLLMClient:
 
 @pytest.fixture(autouse=True)
 def offline_app(monkeypatch, tmp_path):
-    async def no_mcp_tools(self, **kwargs):
-        return []
-
-    monkeypatch.setattr("app.main.MultiServerMCPClient.get_tools", no_mcp_tools)
     monkeypatch.setattr("app.main.OllamaClient", FakeLLMClient)
     monkeypatch.setattr("app.main.load_vector_store", Mock)
     monkeypatch.setattr(settings, "document_db_path", tmp_path / "documents.db")

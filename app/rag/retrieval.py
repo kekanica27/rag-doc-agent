@@ -9,7 +9,8 @@ def retrieve_context(query, vector_store, top_k=3, threshold=1, filters=None):
     results = [result for result in results if result[1] <= threshold]
 
     context = "\n\n---\n\n".join(
-        document.page_content for document, _ in results
+        f"[{document.metadata['document_name']}, page {document.metadata['page']}]\n{document.page_content}"
+        for document, _ in results
     )
 
     chunk_distance = [

@@ -1,20 +1,19 @@
 from fastapi import FastAPI, Request, Depends, HTTPException, UploadFile, File
-from langchain_mcp_adapters.client import MultiServerMCPClient
 from starlette.responses import JSONResponse
 from app.logging_config import setup_logging
 from app.rag.ingestion import load_vector_store
 from contextlib import asynccontextmanager
 from app.services.rag_service import generate_response, GenerationError, RetrievalError
-from app.schemas import AskResponse, AgentAskRequest, DocumentAskRequest, MultiDocumentSearchRequest
+from app.schemas import AskResponse, AgentAskRequest, AgentAskResponse, DocumentSummaryResponse, DocumentAskRequest, MultiDocumentSearchRequest
 from app.config import settings
 from app.rag.ollama_client import OllamaClient
-from app.agents.agent import create_rag_agent
+from app.agents.agent import create_rag_agent, describe_turn
+from app.agents.tools.documents import create_document_tools
+from app.services import document_service
 from app.documents import (LocalUploadSource, initialize_document_db, list_documents,
-    get_document, delete_document_record, ingest_source, save_document_record, document_chunks)
-from app.rag.generation import generate_answer
+    get_document, delete_document_record, ingest_source, save_document_record)
 import logging
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
-import sys
 
 setup_logging()
 logger = logging.getLogger(__name__)
@@ -29,26 +28,10 @@ async def lifespan(app: FastAPI):
         app.state.uploads_directory = settings.uploads_directory
         app.state.local_upload_source = LocalUploadSource()
 
-        mcp_client = MultiServerMCPClient(
-            {
-                "python_docs": {
-                    "command": sys.executable,
-                    "args": ["-m", "app.mcp_server.server"],
-                    "transport": "stdio"
-                }
-            }
-        )
-
-        try:
-            mcp_tools = await mcp_client.get_tools()
-        except Exception:
-            logger.exception("Failed to load tools from MCP server python_docs during startup")
-            raise
-
-        logger.info("Loaded %d tools from MCP server python_docs: %s", len(mcp_tools), [tool.name for tool in mcp_tools])
-        app.state.llm_client = OllamaClient(model=settings.ollama_model,temperature=settings.ollama_temperature)
+        app.state.llm_client = OllamaClient(model=settings.ollama_model, temperature=settings.ollama_temperature, num_ctx=settings.ollama_num_ctx)
         await checkpointer.setup()
-        app.state.agent = create_rag_agent(llm_client=app.state.llm_client, mcp_tools=mcp_tools, checkpointer=checkpointer)
+        document_tools = create_document_tools(app.state.vector_store, app.state.document_db_path, app.state.llm_client)
+        app.state.agent = create_rag_agent(app.state.llm_client, document_tools, checkpointer)
         yield
 
 
@@ -144,24 +127,22 @@ def ask_document(document_id: str, request: DocumentAskRequest, req: Request, ll
     return generate_response(request.question, req.app.state.vector_store, llm_client,
         top_k=request.top_k, filters={"document_id": document_id})
 
-@app.post("/documents/{document_id}/summary")
+@app.post("/documents/{document_id}/summary", response_model=DocumentSummaryResponse)
 def summarize_document(document_id: str, req: Request, llm_client=Depends(get_llm_client)):
     document = get_document(req.app.state.document_db_path, document_id)
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
-    chunks = document_chunks(req.app.state.vector_store, document_id)
-    if not chunks:
-        raise HTTPException(status_code=422, detail="Document has no extractable text")
-    context = "\n\n".join(item["text"] for item in chunks)
     try:
-        summary = generate_answer("Summarize the document's main ideas, key facts, and conclusions.", context, llm_client)
+        result = document_service.summarize_document(document, req.app.state.vector_store, req.app.state.document_db_path, llm_client)
     except Exception as exc:
         logger.exception("Document summary generation failed")
         raise HTTPException(status_code=502, detail="Failed to generate document summary") from exc
-    sources = [{"document_name": document["name"], "page": page} for page in sorted({item["metadata"].get("page", 1) for item in chunks})]
-    return {"document_id": document_id, "summary": summary, "sources": sources}
+    if result is None:
+        raise HTTPException(status_code=422, detail="Document has no extractable text")
+    sources = [{"document_name": document["name"], "page": page} for page in result["pages"]]
+    return {"document_id": document_id, "summary": result["summary"], "sources": sources}
 
-@app.post("/agent/ask")
+@app.post("/agent/ask", response_model=AgentAskResponse)
 async def agent_ask(request: AgentAskRequest, req: Request):
 
     try:
@@ -184,5 +165,6 @@ async def agent_ask(request: AgentAskRequest, req: Request):
 
     return {
         "answer": response["messages"][-1].content,
-        "thread_id": request.thread_id
+        "thread_id": request.thread_id,
+        **describe_turn(response["messages"]),
     }

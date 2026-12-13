@@ -10,6 +10,20 @@ class AskResponse(BaseModel):
     answer: str
     sources: List[Sources]
 
+class AgentSource(BaseModel):
+    document_name: str
+    page: int | None = None  # None when the whole document was used
+
+class AgentStep(BaseModel):
+    tool: str
+    arguments: dict
+
+class AgentAskResponse(BaseModel):
+    answer: str
+    thread_id: str
+    sources: List[AgentSource]
+    steps: List[AgentStep]
+
 class AgentAskRequest(BaseModel):
     model_config= ConfigDict(str_strip_whitespace=True)
 

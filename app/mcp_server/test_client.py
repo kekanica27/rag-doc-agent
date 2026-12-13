@@ -7,7 +7,7 @@ from langchain_mcp_adapters.client import MultiServerMCPClient
 async def main():
     client = MultiServerMCPClient(
         {
-            "python_docs": {
+            "documents": {
                 "command": sys.executable,
                 "args": ["-m", "app.mcp_server.server"],
                 "transport": "stdio"
@@ -20,11 +20,11 @@ async def main():
     for tool in tools:
         print(f"-{tool.name}: {tool.description}")
 
-    document_search = next(
-        tool for tool in tools if tool.name == "document_search"
+    search_documents = next(
+        tool for tool in tools if tool.name == "search_documents"
     )
 
-    result = await document_search.ainvoke(
+    result = await search_documents.ainvoke(
         {"query": "How are functions defined in Python?"}
     )
 

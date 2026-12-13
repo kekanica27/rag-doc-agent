@@ -53,6 +53,9 @@ def initialize_document_db(db_path: Path) -> None:
             id TEXT PRIMARY KEY, name TEXT NOT NULL, source_type TEXT NOT NULL,
             media_type TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         )""")
+        db.execute("""CREATE TABLE IF NOT EXISTS document_summaries (
+            document_id TEXT PRIMARY KEY, summary TEXT NOT NULL
+        )""")
 
 
 def list_documents(db_path: Path) -> list[dict]:
@@ -68,8 +71,20 @@ def get_document(db_path: Path, document_id: str) -> dict | None:
 
 def delete_document_record(db_path: Path, document_id: str) -> bool:
     with sqlite3.connect(db_path) as db:
+        db.execute("DELETE FROM document_summaries WHERE document_id = ?", (document_id,))
         cursor = db.execute("DELETE FROM documents WHERE id = ?", (document_id,))
         return cursor.rowcount > 0
+
+
+def get_summary(db_path: Path, document_id: str) -> str | None:
+    with sqlite3.connect(db_path) as db:
+        row = db.execute("SELECT summary FROM document_summaries WHERE document_id = ?", (document_id,)).fetchone()
+        return row[0] if row else None
+
+
+def save_summary(db_path: Path, document_id: str, summary: str) -> None:
+    with sqlite3.connect(db_path) as db:
+        db.execute("INSERT OR REPLACE INTO document_summaries (document_id, summary) VALUES (?, ?)", (document_id, summary))
 
 
 def parse_source(source: SourceDocument) -> list[dict]:

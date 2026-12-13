@@ -13,6 +13,10 @@ class Settings(BaseSettings):
 
     ollama_model: str = "gemma4:12b"
     ollama_temperature: float = Field(default=0.0, ge=0, le=2)
+    # Ollama silently drops text beyond its context window, so set the size explicitly.
+    ollama_num_ctx: int = Field(default=8192, ge=2048)
+    # Must leave room for the prompt and answer: 16,000 characters is roughly 4,000-5,000 tokens.
+    summary_section_chars: int = Field(default=16000, ge=1000)
 
     chroma_collection_name: str = "python_programming_notes"
     chroma_persist_directory: Path = PROJECT_ROOT / "chroma_db"

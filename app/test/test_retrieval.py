@@ -20,7 +20,9 @@ def test_retrieve_context_drops_distant_chunks_and_deduplicates_sources():
 
     result = retrieve_context("question", store, top_k=4, threshold=1, filters={"document_id": "x"})
 
-    assert result["context"] == "near\n\n---\n\nsame page\n\n---\n\nother document"
+    assert result["context"] == (
+        "[b.pdf, page 2]\nnear\n\n---\n\n[b.pdf, page 2]\nsame page\n\n---\n\n[a.pdf, page 1]\nother document"
+    )
     assert result["sources"] == [{"document_name": "a.pdf", "page": 1}, {"document_name": "b.pdf", "page": 2}]
     assert [item["distance"] for item in result["chunks"]] == [0.2, 0.3, 0.4]
     store.similarity_search_with_score.assert_called_once_with(query="question", k=4, filter={"document_id": "x"})
