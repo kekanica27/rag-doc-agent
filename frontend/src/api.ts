@@ -54,6 +54,14 @@ export async function uploadDocument(file: File): Promise<void> {
   await request("/documents", { method: "POST", body });
 }
 
+export async function renameDocument(id: string, name: string): Promise<void> {
+  await request(`/documents/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+}
+
 export async function deleteDocument(id: string): Promise<void> {
   await request(`/documents/${id}`, { method: "DELETE" });
 }

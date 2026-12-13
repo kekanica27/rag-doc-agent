@@ -92,6 +92,10 @@ The response includes the generated document `id`, original name, source type, a
 
 List registered documents or retrieve one document's metadata.
 
+### `PATCH /documents/{document_id}`
+
+Renames a document. Send `{"name": "New name"}`; the original file extension is kept. Later searches and sources use the new name, while past conversations keep the old one.
+
 ### `DELETE /documents/{document_id}`
 
 Removes the document's chunks from Chroma, its local file, and its metadata.

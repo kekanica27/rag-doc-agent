@@ -1,6 +1,6 @@
 from pydantic import BaseModel, Field, ConfigDict, field_validator
 from typing import List, NotRequired
-from langgraph.graph import MessagesState
+from langchain.agents import AgentState as BaseAgentState
 
 class Sources(BaseModel):
     document_name: str
@@ -36,6 +36,11 @@ class AgentAskRequest(BaseModel):
     question: str = Field(min_length=1)
     thread_id: str = Field(min_length=1)
 
+class DocumentRenameRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    # Names are shown to the model, so line breaks and control characters are not allowed.
+    name: str = Field(min_length=1, max_length=200, pattern=r"^[^\x00-\x1f]+$")
+
 class DocumentAskRequest(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     question: str = Field(min_length=1)
@@ -59,6 +64,6 @@ class DocumentSummaryResponse(BaseModel):
     summary: str
     sources: List[Sources]
 
-class AgentState(MessagesState):
+class AgentState(BaseAgentState):
     summary: NotRequired[str]
     summarized_message_count: NotRequired[int]

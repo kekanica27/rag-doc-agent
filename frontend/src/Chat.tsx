@@ -36,7 +36,10 @@ export default function Chat({ chat, onNewChat }: Props) {
       <div className="turns">
         {chat.loadError && <p className="error">{chat.loadError}</p>}
         {chat.turns.length === 0 && !chat.loadError && (
-          <p className="hint">Upload a document, then ask about it, request a summary, or compare two documents.</p>
+          <div className="empty">
+            <h2>Ask your documents</h2>
+            <p className="hint">Upload a document, then ask about it, request a summary, or compare two documents.</p>
+          </div>
         )}
         {chat.turns.map((turn, index) => (
           <TurnView key={index} turn={turn} running={chat.busy && index === chat.turns.length - 1} />
@@ -71,7 +74,7 @@ function TurnView({ turn, running }: { turn: ChatTurn; running: boolean }) {
         </ul>
       )}
       {turn.answer && <div className="answer"><Markdown>{turn.answer}</Markdown></div>}
-      {running && !turn.answer && <p className="hint" role="status">Working…</p>}
+      {running && !turn.answer && <p className="hint working" role="status">Working…</p>}
       {!running && !turn.answer && !turn.error && <p className="hint">No answer: this question was interrupted.</p>}
       {turn.error && <p className="error" role="alert">{turn.error}</p>}
       {turn.sources.length > 0 && (

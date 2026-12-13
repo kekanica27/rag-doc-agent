@@ -143,6 +143,30 @@ def test_summary_is_generated_once_and_removed_with_the_document(client):
     assert outputs == ["No relevant passages were found.", "No documents have been uploaded yet."]
 
 
+def test_renamed_document_is_found_and_cited_by_its_new_name(client):
+    document_id = upload(client, "heron.txt", HERON)
+
+    response = client.patch(f"/documents/{document_id}", json={"name": " Launch plan "})
+
+    assert response.status_code == 200
+    assert response.json()["name"] == "Launch plan.txt"
+    assert client.get(f"/documents/{document_id}").json()["name"] == "Launch plan.txt"
+    body, outputs = ask_agent(
+        client, ("search_documents", {"query": "Heron launch budget", "document_names": ["Launch plan.txt"]})
+    )
+    assert HERON in outputs[0]
+    assert body["sources"] == [{"document_name": "Launch plan.txt", "page": 1}]
+
+
+def test_invalid_renames_are_rejected(client):
+    document_id = upload(client, "heron.txt", HERON)
+
+    for name in ("", "   ", "two\nlines", "x" * 201):
+        assert client.patch(f"/documents/{document_id}", json={"name": name}).status_code == 422
+    assert client.patch("/documents/unknown", json={"name": "new"}).status_code == 404
+    assert client.get(f"/documents/{document_id}").json()["name"] == "heron.txt"
+
+
 def stream(client, *script, thread_id="s"):
     app.state.llm_client.client.script = list(script)
     response = client.post("/agent/stream", json={"question": "Summarize it", "thread_id": thread_id})

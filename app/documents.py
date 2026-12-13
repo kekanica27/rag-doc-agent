@@ -73,6 +73,21 @@ def get_document(db_path: Path, document_id: str) -> dict | None:
     return next((row for row in list_documents(db_path) if row["id"] == document_id), None)
 
 
+def rename_document(db_path: Path, vector_store, document: dict, name: str) -> dict:
+    """Rename a document in its record and its chunks, keeping the file extension."""
+    suffix = Path(document["name"]).suffix
+    if not name.lower().endswith(suffix.lower()):
+        name += suffix
+    # Only metadata changes. Chroma.update_documents would embed every chunk again, so use the collection directly.
+    chunk_ids = vector_store.get(where={"document_id": document["id"]}, include=[])["ids"]
+    for start in range(0, len(chunk_ids), 1000):
+        batch = chunk_ids[start:start + 1000]
+        vector_store._collection.update(ids=batch, metadatas=[{"document_name": name}] * len(batch))
+    with sqlite3.connect(db_path) as db:
+        db.execute("UPDATE documents SET name = ? WHERE id = ?", (name, document["id"]))
+    return {**document, "name": name}
+
+
 def delete_document_record(db_path: Path, document_id: str) -> bool:
     with sqlite3.connect(db_path) as db:
         db.execute("DELETE FROM document_summaries WHERE document_id = ?", (document_id,))

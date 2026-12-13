@@ -1,5 +1,5 @@
-import { useEffect, useState, type DragEvent } from "react";
-import { deleteDocument, listDocuments, uploadDocument, type DocumentInfo } from "./api";
+import { useEffect, useState, type DragEvent, type FormEvent } from "react";
+import { deleteDocument, listDocuments, renameDocument, uploadDocument, type DocumentInfo } from "./api";
 
 interface Props {
   chatBusy: boolean;
@@ -11,6 +11,7 @@ export default function Documents({ chatBusy, onSummarize }: Props) {
   const [uploading, setUploading] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
   const [dragging, setDragging] = useState(false);
+  const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
 
   async function refresh() {
     try {
@@ -46,6 +47,19 @@ export default function Documents({ chatBusy, onSummarize }: Props) {
       await deleteDocument(document.id);
     } catch (error) {
       setErrors([(error as Error).message]);
+    }
+    await refresh();
+  }
+
+  async function rename(event: FormEvent) {
+    event.preventDefault();
+    if (!editing?.name.trim()) return;
+    setErrors([]);
+    try {
+      await renameDocument(editing.id, editing.name.trim());
+      setEditing(null);
+    } catch (error) {
+      setErrors([(error as Error).message]); // the field stays open, so the new name is not lost
     }
     await refresh();
   }
@@ -88,11 +102,39 @@ export default function Documents({ chatBusy, onSummarize }: Props) {
       <ul>
         {documents?.map((document) => (
           <li key={document.id}>
-            <span title={document.name}>{document.name}</span>
-            <div>
-              <button type="button" disabled={chatBusy} onClick={() => onSummarize(document.name)}>Summarize</button>
-              <button type="button" aria-label={`Delete ${document.name}`} onClick={() => remove(document)}>Delete</button>
-            </div>
+            <span className="file" aria-hidden="true">{document.name.split(".").pop()?.toUpperCase()}</span>
+            {editing?.id === document.id ? (
+              <form onSubmit={rename}>
+                <input
+                  autoFocus
+                  aria-label={`New name for ${document.name}`}
+                  maxLength={190}
+                  value={editing.name}
+                  onChange={(event) => setEditing({ id: document.id, name: event.target.value })}
+                  onKeyDown={(event) => event.key === "Escape" && setEditing(null)}
+                />
+                <div>
+                  <button type="submit" className="primary" disabled={!editing.name.trim()}>Save</button>
+                  <button type="button" onClick={() => setEditing(null)}>Cancel</button>
+                </div>
+              </form>
+            ) : (
+              <>
+                <span className="name" title={document.name}>{document.name}</span>
+                <div>
+                  <button type="button" disabled={chatBusy} onClick={() => onSummarize(document.name)}>Summarize</button>
+                  <button
+                    type="button"
+                    aria-label={`Rename ${document.name}`}
+                    // The server keeps the extension, so only the rest is edited.
+                    onClick={() => setEditing({ id: document.id, name: document.name.replace(/\.[^.]+$/, "") })}
+                  >
+                    Rename
+                  </button>
+                  <button type="button" aria-label={`Delete ${document.name}`} onClick={() => remove(document)}>Delete</button>
+                </div>
+              </>
+            )}
           </li>
         ))}
       </ul>

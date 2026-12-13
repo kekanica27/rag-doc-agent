@@ -6,7 +6,7 @@ from app.logging_config import setup_logging
 from app.rag.ingestion import load_vector_store
 from contextlib import asynccontextmanager
 from app.services.rag_service import generate_response, GenerationError, RetrievalError
-from app.schemas import AskResponse, AgentAskRequest, AgentAskResponse, ConversationTurn, DocumentSummaryResponse, DocumentAskRequest, MultiDocumentSearchRequest
+from app.schemas import AskResponse, AgentAskRequest, AgentAskResponse, ConversationTurn, DocumentSummaryResponse, DocumentAskRequest, DocumentRenameRequest, MultiDocumentSearchRequest
 from app.config import PROJECT_ROOT, settings
 from app.rag.ollama_client import OllamaClient
 from app.agents.agent import create_rag_agent, describe_turn
@@ -14,7 +14,7 @@ from app.agents.streaming import conversation_turns, stream_answer
 from app.agents.tools.documents import create_document_tools
 from app.services import document_service
 from app.documents import (LocalUploadSource, initialize_document_db, list_documents,
-    get_document, delete_document_record, ingest_source, save_document_record)
+    get_document, delete_document_record, ingest_source, rename_document, save_document_record)
 import logging
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
@@ -108,6 +108,13 @@ def document_detail(document_id: str, req: Request):
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
     return document
+
+@app.patch("/documents/{document_id}")
+def update_document(document_id: str, request: DocumentRenameRequest, req: Request):
+    document = get_document(req.app.state.document_db_path, document_id)
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found")
+    return rename_document(req.app.state.document_db_path, req.app.state.vector_store, document, request.name)
 
 @app.delete("/documents/{document_id}", status_code=204)
 def remove_document(document_id: str, req: Request):

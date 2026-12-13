@@ -1,8 +1,8 @@
-from langchain_core.messages import SystemMessage, trim_messages
+from langchain_core.messages import AnyMessage, SystemMessage, trim_messages
 from langchain.agents import create_agent
 from app.schemas import AgentState
 from langchain.agents.middleware import ModelRequest, ModelResponse, wrap_model_call
-from typing import Callable, Awaitable
+from typing import Callable, Awaitable, cast
 from app.agents.summarization import should_summarize, summarize_conversation
 from langgraph.runtime import Runtime
 from langchain.agents.middleware import before_model
@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 HISTORY_TOKEN_LIMIT = 4000
 
 
-def recent_history(messages, chat_model):
+def recent_history(messages, chat_model) -> list[AnyMessage]:
     """Keep the latest turns that fit the limit, and always the whole current turn."""
     recent = trim_messages(
         messages,
@@ -24,7 +24,7 @@ def recent_history(messages, chat_model):
         start_on="human",
     )
     # When tool results alone exceed the limit, trimming would drop the user's question.
-    return recent or current_turn(messages)
+    return cast(list[AnyMessage], recent or current_turn(messages))
 
 
 def current_turn(messages):
@@ -45,7 +45,7 @@ def describe_turn(messages) -> dict:
 
 def create_summarization_middleware(llm_client, chat_model):
 
-    @before_model
+    @before_model(state_schema=AgentState)
     def summarize_before_model(state: AgentState, runtime: Runtime):
         messages = state["messages"]
         summary = state.get("summary","")
@@ -77,7 +77,7 @@ def create_summarization_middleware(llm_client, chat_model):
 
 def create_summary_middleware(chat_model):
 
-    @wrap_model_call
+    @wrap_model_call(state_schema=AgentState)
     async def inject_summary_and_trim_history(request: ModelRequest, handler: Callable[[ModelRequest], Awaitable[ModelResponse]]) -> ModelResponse:
 
         recent_messages = recent_history(request.messages, chat_model)
@@ -90,7 +90,7 @@ def create_summary_middleware(chat_model):
 
         if summary:
 
-            existing_prompt = request.system_message.content
+            existing_prompt = request.system_message.content if request.system_message else ""
 
             updated_prompt = (
                 f"{existing_prompt}\n\n"
