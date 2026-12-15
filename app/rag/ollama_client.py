@@ -6,6 +6,8 @@ class OllamaClient:
             model = model,
             temperature= temperature,
             num_ctx=num_ctx,
+            # Thinking first roughly doubles the time to summarize and is not needed to pick a tool.
+            reasoning=False,
         )
 
     def invoke(self, prompt: str) -> str:

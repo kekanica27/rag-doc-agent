@@ -2,12 +2,15 @@ import { useEffect, useState, type DragEvent, type FormEvent } from "react";
 import { deleteDocument, listDocuments, renameDocument, uploadDocument, type DocumentInfo } from "./api";
 
 interface Props {
+  documents: DocumentInfo[] | null;
+  onChange: (documents: DocumentInfo[]) => void;
   chatBusy: boolean;
-  onSummarize: (name: string) => void;
+  onPreview: (document: DocumentInfo) => void;
+  onChat: (document: DocumentInfo) => void;
+  onSummarize: (document: DocumentInfo) => void;
 }
 
-export default function Documents({ chatBusy, onSummarize }: Props) {
-  const [documents, setDocuments] = useState<DocumentInfo[] | null>(null);
+export default function Documents({ documents, onChange, chatBusy, onPreview, onChat, onSummarize }: Props) {
   const [uploading, setUploading] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
   const [dragging, setDragging] = useState(false);
@@ -15,7 +18,7 @@ export default function Documents({ chatBusy, onSummarize }: Props) {
 
   async function refresh() {
     try {
-      setDocuments(await listDocuments());
+      onChange(await listDocuments());
     } catch (error) {
       setErrors((all) => [...all, (error as Error).message]);
     }
@@ -71,8 +74,8 @@ export default function Documents({ chatBusy, onSummarize }: Props) {
   }
 
   return (
-    <aside className="documents">
-      <h1>Document Agent</h1>
+    <section className="documents" aria-label="Documents">
+      <h2>Documents</h2>
 
       <label
         className={dragging ? "dropzone dragging" : "dropzone"}
@@ -121,8 +124,27 @@ export default function Documents({ chatBusy, onSummarize }: Props) {
             ) : (
               <>
                 <span className="name" title={document.name}>{document.name}</span>
+                <button
+                  type="button"
+                  className="delete"
+                  title="Delete document"
+                  aria-label={`Delete ${document.name}`}
+                  onClick={() => remove(document)}
+                >
+                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
+                </button>
                 <div>
-                  <button type="button" disabled={chatBusy} onClick={() => onSummarize(document.name)}>Summarize</button>
+                  <button
+                    type="button"
+                    title="Start a chat about this document only"
+                    aria-label={`Chat about ${document.name}`}
+                    disabled={chatBusy}
+                    onClick={() => onChat(document)}
+                  >
+                    Chat
+                  </button>
+                  <button type="button" aria-label={`Preview ${document.name}`} onClick={() => onPreview(document)}>Preview</button>
+                  <button type="button" disabled={chatBusy} onClick={() => onSummarize(document)}>Summarize</button>
                   <button
                     type="button"
                     aria-label={`Rename ${document.name}`}
@@ -131,13 +153,12 @@ export default function Documents({ chatBusy, onSummarize }: Props) {
                   >
                     Rename
                   </button>
-                  <button type="button" aria-label={`Delete ${document.name}`} onClick={() => remove(document)}>Delete</button>
                 </div>
               </>
             )}
           </li>
         ))}
       </ul>
-    </aside>
+    </section>
   );
 }

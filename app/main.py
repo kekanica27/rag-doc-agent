@@ -1,16 +1,16 @@
 from fastapi import FastAPI, Request, Depends, HTTPException, UploadFile, File
 from starlette.concurrency import run_in_threadpool
-from starlette.responses import JSONResponse, RedirectResponse, StreamingResponse
+from starlette.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from starlette.staticfiles import StaticFiles
 from app.logging_config import setup_logging
 from app.rag.ingestion import load_vector_store
 from contextlib import asynccontextmanager
 from app.services.rag_service import generate_response, GenerationError, RetrievalError
-from app.schemas import AskResponse, AgentAskRequest, AgentAskResponse, ConversationTurn, DocumentSummaryResponse, DocumentAskRequest, DocumentRenameRequest, MultiDocumentSearchRequest
+from app.schemas import AskResponse, AgentAskRequest, AgentAskResponse, ConversationTurn, DocumentSummaryResponse, DocumentAskRequest, DocumentRenameRequest, MultiDocumentSearchRequest, ThreadInfo
 from app.config import PROJECT_ROOT, settings
 from app.rag.ollama_client import OllamaClient
 from app.agents.agent import create_rag_agent, describe_turn
-from app.agents.streaming import conversation_turns, stream_answer
+from app.agents.streaming import agent_input, conversation_turns, list_threads, stream_answer
 from app.agents.tools.documents import create_document_tools
 from app.services import document_service
 from app.documents import (LocalUploadSource, initialize_document_db, list_documents,
@@ -33,8 +33,9 @@ async def lifespan(app: FastAPI):
 
         app.state.llm_client = OllamaClient(model=settings.ollama_model, temperature=settings.ollama_temperature, num_ctx=settings.ollama_num_ctx)
         await checkpointer.setup()
+        app.state.checkpointer = checkpointer
         document_tools = create_document_tools(app.state.vector_store, app.state.document_db_path, app.state.llm_client)
-        app.state.agent = create_rag_agent(app.state.llm_client, document_tools, checkpointer)
+        app.state.agent = create_rag_agent(app.state.llm_client, document_tools, checkpointer, app.state.document_db_path, app.state.vector_store)
         yield
 
 
@@ -109,6 +110,22 @@ def document_detail(document_id: str, req: Request):
         raise HTTPException(status_code=404, detail="Document not found")
     return document
 
+@app.get("/documents/{document_id}/file")
+def document_file(document_id: str, req: Request):
+    """The original upload, shown in the browser rather than downloaded."""
+    document = get_document(req.app.state.document_db_path, document_id)
+    path = next(req.app.state.uploads_directory.glob(f"{document['id']}.*"), None) if document else None
+    if not path:
+        raise HTTPException(status_code=404, detail="Document file not found")
+    # The type comes from the checked extension, never from the uploader, so a file cannot run as a web page.
+    return FileResponse(
+        path,
+        media_type="application/pdf" if path.suffix == ".pdf" else "text/plain",
+        filename=document["name"],
+        content_disposition_type="inline",
+        headers={"X-Content-Type-Options": "nosniff"},
+    )
+
 @app.patch("/documents/{document_id}")
 def update_document(document_id: str, request: DocumentRenameRequest, req: Request):
     document = get_document(req.app.state.document_db_path, document_id)
@@ -149,16 +166,16 @@ def summarize_document(document_id: str, req: Request, llm_client=Depends(get_ll
     sources = [{"document_name": document["name"], "page": page} for page in result["pages"]]
     return {"document_id": document_id, "summary": result["summary"], "sources": sources}
 
-@app.post("/agent/ask", response_model=AgentAskResponse)
+def check_document(request: AgentAskRequest, req: Request):
+    if request.document_id and not get_document(req.app.state.document_db_path, request.document_id):
+        raise HTTPException(status_code=404, detail="Document not found")
+
+@app.post("/agent/ask", response_model=AgentAskResponse, dependencies=[Depends(check_document)])
 async def agent_ask(request: AgentAskRequest, req: Request):
 
     try:
         response = await req.app.state.agent.ainvoke(
-            {
-                "messages": [
-                    {"role": "user", "content": request.question},
-                ]
-            },
+            agent_input(request.question, request.document_id),
             config = {
                 "configurable": {
                     "thread_id": request.thread_id
@@ -176,12 +193,20 @@ async def agent_ask(request: AgentAskRequest, req: Request):
         **describe_turn(response["messages"]),
     }
 
-@app.post("/agent/stream")
+@app.post("/agent/stream", dependencies=[Depends(check_document)])
 def agent_stream(request: AgentAskRequest, req: Request):
     return StreamingResponse(
-        stream_answer(req.app.state.agent, request.question, request.thread_id),
+        stream_answer(req.app.state.agent, request.question, request.thread_id, request.document_id),
         media_type="application/x-ndjson",
     )
+
+@app.get("/agent/threads", response_model=list[ThreadInfo])
+async def agent_threads(req: Request):
+    return await list_threads(req.app.state.checkpointer)
+
+@app.delete("/agent/threads/{thread_id}", status_code=204)
+async def remove_thread(thread_id: str, req: Request):
+    await req.app.state.checkpointer.adelete_thread(thread_id)
 
 @app.get("/agent/threads/{thread_id}", response_model=list[ConversationTurn])
 async def agent_thread(thread_id: str, req: Request):

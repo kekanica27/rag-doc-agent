@@ -16,17 +16,39 @@ export interface Step {
   arguments: Record<string, unknown>;
 }
 
+/** One message behind an answer. `at` is known only for answers streamed in this session. */
+export interface TraceEntry {
+  kind: "model" | "tool" | "summary" | "app"; // "app": a search added because the model did not look
+  name: string | null;
+  text: string;
+  tool_calls: Step[];
+  status: string | null;
+  seconds: number | null;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  at: number | null;
+}
+
+export interface ThreadInfo {
+  id: string;
+  title: string;
+  updated_at: string;
+  document_id: string | null; // set when the chat is about one document
+}
+
 export interface Turn {
   question: string;
   answer: string | null; // null when the run was interrupted
   sources: Source[];
   steps: Step[];
+  trace: TraceEntry[];
 }
 
 export type AgentEvent =
   | ({ type: "step" } & Step)
   | { type: "token"; text: string }
-  | ({ type: "done" } & Turn)
+  | ({ type: "trace" } & TraceEntry)
+  | ({ type: "done" } & Omit<Turn, "trace">)
   | { type: "error"; detail: string };
 
 async function request(path: string, init?: RequestInit): Promise<Response> {
@@ -48,6 +70,10 @@ export async function listDocuments(): Promise<DocumentInfo[]> {
   return (await request("/documents")).json();
 }
 
+export function documentFileUrl(id: string): string {
+  return `/documents/${id}/file`;
+}
+
 export async function uploadDocument(file: File): Promise<void> {
   const body = new FormData();
   body.append("file", file);
@@ -66,16 +92,29 @@ export async function deleteDocument(id: string): Promise<void> {
   await request(`/documents/${id}`, { method: "DELETE" });
 }
 
+export async function listThreads(): Promise<ThreadInfo[]> {
+  return (await request("/agent/threads")).json();
+}
+
+export async function deleteThread(id: string): Promise<void> {
+  await request(`/agent/threads/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
 export async function loadThread(threadId: string): Promise<Turn[]> {
-  return (await request(`/agent/threads/${threadId}`)).json();
+  return (await request(`/agent/threads/${encodeURIComponent(threadId)}`)).json();
 }
 
 /** Ask the agent and yield its steps and answer as they arrive. */
-export async function* askAgent(question: string, threadId: string, signal: AbortSignal): AsyncGenerator<AgentEvent> {
+export async function* askAgent(
+  question: string,
+  threadId: string,
+  documentId: string | null,
+  signal: AbortSignal,
+): AsyncGenerator<AgentEvent> {
   const response = await request("/agent/stream", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question, thread_id: threadId }),
+    body: JSON.stringify({ question, thread_id: threadId, document_id: documentId }),
     signal,
   });
 

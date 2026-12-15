@@ -67,20 +67,20 @@ def test_agent_searches_uploaded_document_and_reports_sources(client):
     upload(client, "heron.txt", HERON)
     arguments = {"query": "Heron launch budget"}
 
-    body, outputs = ask_agent(client, ("search_documents", arguments))
+    body, outputs = ask_agent(client, ("search_all_documents", arguments))
 
     assert HERON in outputs[0]
     assert body == {
         "answer": "done",
         "thread_id": "t",
         "sources": [{"document_name": "heron.txt", "page": 1}],
-        "steps": [{"tool": "search_documents", "arguments": arguments}],
+        "steps": [{"tool": "search_all_documents", "arguments": arguments}],
     }
 
 
 def test_sources_and_steps_cover_only_the_latest_question(client):
     upload(client, "heron.txt", HERON)
-    ask_agent(client, ("search_documents", {"query": "Heron launch budget"}))
+    ask_agent(client, ("search_all_documents", {"query": "Heron launch budget"}))
 
     body, _ = ask_agent(client, ("list_documents", {}))
 
@@ -96,6 +96,75 @@ def test_search_can_be_limited_to_named_documents(client):
 
     assert EGRET in outputs[0] and HERON not in outputs[0]
     assert body["sources"] == [{"document_name": "egret.txt", "page": 1}]
+
+
+def test_document_names_do_not_have_to_be_exact(client):
+    upload(client, "Project heron.txt", HERON)
+    upload(client, "egret.txt", EGRET)
+
+    _, outputs = ask_agent(
+        client,
+        ("search_documents", {"query": "launch budget", "document_names": ["the Heron project file"]}),
+        ("search_documents", {"query": "Egret launch budget", "document_names": ["invoice"]}),
+    )
+
+    assert HERON in outputs[0] and EGRET not in outputs[0]
+    # An unknown name is reported, and the question is still searched for everywhere.
+    assert "No document matches 'invoice'" in outputs[1] and EGRET in outputs[1]
+
+
+def test_search_is_added_when_the_model_answers_without_looking(client):
+    upload(client, "heron.txt", HERON)
+
+    def ask(question):
+        app.state.llm_client.client.script = [AIMessage(content="I have no information."), AIMessage(content="second")]
+        response = client.post("/agent/stream", json={"question": question, "thread_id": question})
+        events = [json.loads(line) for line in response.text.splitlines()]
+        return events[-1], [event["kind"] for event in events if event["type"] == "trace"]
+
+    done, kinds = ask("Project Heron launch budget")
+    assert done["answer"] == "second"
+    assert done["sources"] == [{"document_name": "heron.txt", "page": 1}]
+    assert kinds == ["app", "tool", "model"]
+
+    # Nothing in the documents matches a greeting, so the model's own answer stands.
+    done, kinds = ask("hello")
+    assert (done["answer"], kinds) == ("I have no information.", ["model"])
+
+
+def test_chat_about_one_document_stays_with_it(client, monkeypatch):
+    heron_id = upload(client, "heron.txt", HERON)
+    upload(client, "egret.txt", EGRET)
+    seen = []
+
+    def bind_tools(self, tools, **kwargs):
+        seen.append({tool.name for tool in tools})
+        return self
+
+    monkeypatch.setattr(type(app.state.llm_client.client), "bind_tools", bind_tools)
+
+    def ask(thread_id, document_id=None):
+        call = AIMessage(content="", tool_calls=[{"name": "search_this_document", "args": {"query": "launch budget"}, "id": "1"}])
+        app.state.llm_client.client.script = [call, AIMessage(content="done")] if thread_id == "one" else []
+        body = {"question": "budget?", "thread_id": thread_id, "document_id": document_id}
+        response = client.post("/agent/ask", json=body)
+        assert response.status_code == 200
+        return response.json()
+
+    # The document is given once and remembered by the thread.
+    for document_id in (heron_id, None):
+        assert ask("one", document_id)["sources"] == [{"document_name": "heron.txt", "page": 1}]
+    assert len(seen) == 4 and all(names == {"search_this_document", "summarize_this_document"} for names in seen)
+
+    seen.clear()
+    ask("all")
+    assert "search_all_documents" in seen[0] and "search_this_document" not in seen[0]
+    assert {t["id"]: t["document_id"] for t in client.get("/agent/threads").json()} == {"one": heron_id, "all": None}
+
+    client.delete(f"/documents/{heron_id}")
+    assert ask("one")["sources"] == []
+    unknown = client.post("/agent/ask", json={"question": "q", "thread_id": "x", "document_id": heron_id})
+    assert unknown.status_code == 404
 
 
 def test_compare_returns_passages_from_each_document(client):
@@ -139,7 +208,7 @@ def test_summary_is_generated_once_and_removed_with_the_document(client):
 
     assert client.delete(f"/documents/{document_id}").status_code == 204
     assert client.post(f"/documents/{document_id}/summary").status_code == 404
-    _, outputs = ask_agent(client, ("search_documents", {"query": "Heron launch budget"}), ("list_documents", {}))
+    _, outputs = ask_agent(client, ("search_all_documents", {"query": "Heron launch budget"}), ("list_documents", {}))
     assert outputs == ["No relevant passages were found.", "No documents have been uploaded yet."]
 
 
@@ -188,12 +257,55 @@ def test_stream_reports_steps_then_answer_without_leaking_tool_output(client):
         "sources": [{"document_name": "heron.txt", "page": None}],
         "steps": [step],
     }
-    assert events == [
+    assert [event for event in events if event["type"] != "trace"] == [
         {"type": "step", **step},
         {"type": "token", "text": "It is about Heron."},
         {"type": "done", **turn},
     ]
-    assert client.get("/agent/threads/s").json() == [turn]
+
+    traced = [event for event in events if event["type"] == "trace"]
+    assert [(entry["kind"], entry["text"]) for entry in traced] == [
+        ("model", ""),
+        ("tool", "Summary of heron.txt:\nsummary 1"),
+        ("model", "It is about Heron."),
+    ]
+    assert traced[0]["tool_calls"] == [step]
+    assert (traced[1]["name"], traced[1]["status"]) == ("summarize_document", "success")
+    assert all(entry["at"] >= 0 for entry in traced)
+
+    # The stored conversation has the same trace, without the live timings.
+    stored = [{**entry, "at": None} for entry in traced]
+    for entry in stored:
+        del entry["type"]
+    assert client.get("/agent/threads/s").json() == [{**turn, "trace": stored}]
+
+
+def test_threads_are_listed_newest_first_and_can_be_deleted(client):
+    assert client.get("/agent/threads").json() == []
+    stream(client, thread_id="first")
+    stream(client, thread_id="second")
+    stream(client, thread_id="first")
+
+    threads = client.get("/agent/threads").json()
+    assert [(thread["id"], thread["title"]) for thread in threads] == [("first", "Summarize it"), ("second", "Summarize it")]
+
+    assert client.delete("/agent/threads/first").status_code == 204
+    assert [thread["id"] for thread in client.get("/agent/threads").json()] == ["second"]
+    assert client.get("/agent/threads/first").json() == []
+
+
+def test_original_file_is_shown_inline(client):
+    # A misleading upload type must not decide how the browser treats the file.
+    response = client.post("/documents", files={"file": ("heron.txt", HERON.encode(), "text/html")})
+    document_id = response.json()["id"]
+    client.patch(f"/documents/{document_id}", json={"name": "Launch plan"})
+
+    file = client.get(f"/documents/{document_id}/file")
+
+    assert file.text == HERON
+    assert file.headers["content-type"].startswith("text/plain")
+    assert file.headers["content-disposition"].startswith("inline")
+    assert client.get("/documents/unknown/file").status_code == 404
 
 
 def test_interrupted_run_reports_an_error_and_leaves_the_thread_usable(client):

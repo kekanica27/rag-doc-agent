@@ -24,17 +24,37 @@ class AgentAskResponse(BaseModel):
     sources: List[AgentSource]
     steps: List[AgentStep]
 
+class TraceEntry(BaseModel):
+    """One message behind an answer, for the debug view."""
+    kind: str  # "model", "tool", "summary", or "app" for a search the app added
+    name: str | None = None  # the model or the tool
+    text: str = ""
+    tool_calls: List[AgentStep] = []
+    status: str | None = None  # tools only
+    seconds: float | None = None  # model calls only
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    at: float | None = None  # seconds since the question; known only while streaming
+
+class ThreadInfo(BaseModel):
+    id: str
+    title: str
+    updated_at: str
+    document_id: str | None  # set when the conversation is about one document
+
 class ConversationTurn(BaseModel):
     question: str
     answer: str | None  # None when the run was interrupted
     sources: List[AgentSource]
     steps: List[AgentStep]
+    trace: List[TraceEntry]
 
 class AgentAskRequest(BaseModel):
     model_config= ConfigDict(str_strip_whitespace=True)
 
     question: str = Field(min_length=1)
     thread_id: str = Field(min_length=1)
+    document_id: str | None = None  # limits this conversation, from now on, to one document
 
 class DocumentRenameRequest(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
@@ -67,3 +87,4 @@ class DocumentSummaryResponse(BaseModel):
 class AgentState(BaseAgentState):
     summary: NotRequired[str]
     summarized_message_count: NotRequired[int]
+    document_id: NotRequired[str]  # the one document this conversation is about

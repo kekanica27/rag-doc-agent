@@ -11,7 +11,8 @@ class Settings(BaseSettings):
         extra='ignore'
     )
 
-    ollama_model: str = "gemma4:12b"
+    ollama_model: str = "gemma4:e4b"
+    #ollama_model: str = "gemma4:12b"
     ollama_temperature: float = Field(default=0.0, ge=0, le=2)
     # Ollama silently drops text beyond its context window, so set the size explicitly.
     ollama_num_ctx: int = Field(default=8192, ge=2048)
@@ -21,8 +22,11 @@ class Settings(BaseSettings):
     chroma_collection_name: str = "python_programming_notes"
     chroma_persist_directory: Path = PROJECT_ROOT / "chroma_db"
 
-    retrieval_threshold: float = Field(default=1, ge=0)
+    # Largest distance that counts as a match. Real questions measured about 0.75-1.2, unrelated ones 1.45 and up.
+    retrieval_threshold: float = Field(default=1.3, ge=0)
     default_top_k: int = Field(default=3, ge=0, le=10)
+    # Searching every document needs more passages, so one document does not take all the places.
+    all_documents_top_k: int = Field(default=5, ge=1, le=10)
 
     checkpoint_db_path: Path = PROJECT_ROOT / "checkpoint.db"
     document_db_path: Path = PROJECT_ROOT / "documents.db"

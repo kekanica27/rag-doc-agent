@@ -1,5 +1,6 @@
 """Document operations shared by the HTTP API, the agent tools and the MCP server."""
 from pathlib import Path
+import re
 
 from app.config import settings
 from app.documents import document_chunks, get_summary, list_documents, save_summary
@@ -11,17 +12,27 @@ class DocumentLookupError(Exception):
     """The reference matches no document, or more than one. The message is safe to show."""
 
 
+# Words people put around a name without meaning them as part of it.
+FILLER_WORDS = {"a", "called", "doc", "document", "file", "my", "named", "pdf", "the", "txt"}
+
+
+def name_words(text: str) -> set[str]:
+    return set(re.findall(r"[^\W_]+", text.casefold())) - FILLER_WORDS
+
+
 def resolve_document(db_path: Path, reference: str) -> dict:
-    """Find a document by ID, file name, or an unambiguous part of its name."""
+    """Find a document by ID, file name, an unambiguous part of its name, or words from it."""
     documents = list_documents(db_path)
     wanted = reference.strip().casefold()
     if not wanted:
         raise DocumentLookupError("A document name is required.")
 
+    words = name_words(reference)
     matches = (
         [d for d in documents if d["id"] == reference.strip()]
         or [d for d in documents if d["name"].casefold() == wanted]
         or [d for d in documents if wanted in d["name"].casefold()]
+        or [d for d in documents if words and words <= name_words(d["name"])]
     )
     if len(matches) == 1:
         return matches[0]

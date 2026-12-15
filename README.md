@@ -63,7 +63,9 @@ Without a build, `/` opens the API documentation.
 | --- | --- |
 | `src/api.ts` | Typed API client and stream reader |
 | `src/useChat.ts` | Conversation state |
-| `src/Chat.tsx`, `src/Documents.tsx` | The two panels |
+| `src/Documents.tsx`, `src/Threads.tsx` | The sidebar: documents and earlier chats |
+| `src/Chat.tsx`, `src/Trace.tsx` | The conversation and its debug view |
+| `src/Preview.tsx` | PDF and TXT preview |
 | `src/styles.css` | All styling; colours are variables at the top |
 
 ## Test
@@ -91,6 +93,10 @@ The response includes the generated document `id`, original name, source type, a
 ### `GET /documents` and `GET /documents/{document_id}`
 
 List registered documents or retrieve one document's metadata.
+
+### `GET /documents/{document_id}/file`
+
+Returns the original PDF or TXT file for display in the browser.
 
 ### `PATCH /documents/{document_id}`
 
@@ -141,9 +147,12 @@ Uses the LangGraph agent, which chooses between these tools:
 | Tool | Purpose |
 | --- | --- |
 | `list_documents` | Show which documents are available |
-| `search_documents` | Find passages in all documents, or only the named ones |
+| `search_all_documents` | Find passages across every document, when the question names none |
+| `search_documents` | Find passages in the named documents; names do not have to be exact |
 | `summarize_document` | Summarize one whole document |
 | `compare_documents` | Get passages on one topic from each of several documents |
+
+A conversation can instead be about one document: send its ID as `document_id` with the first question. The thread remembers it, and the agent then has only `search_this_document` and `summarize_this_document`.
 
 Supply a stable `thread_id` to continue a conversation; state is persisted in the configured SQLite checkpoint database (`checkpoint.db` by default).
 
@@ -161,7 +170,7 @@ Returns the answer, the sources the tools used, and the tool calls the agent mad
   "answer": "...",
   "thread_id": "conversation-1",
   "sources": [{"document_name": "heron.txt", "page": 1}],
-  "steps": [{"tool": "search_documents", "arguments": {"query": "launch budget"}}]
+  "steps": [{"tool": "search_all_documents", "arguments": {"query": "launch budget"}}]
 }
 ```
 
@@ -170,16 +179,27 @@ Returns the answer, the sources the tools used, and the tool calls the agent mad
 Takes the same request as `/agent/ask` and streams one JSON object per line as the agent works:
 
 ```json
-{"type": "step", "tool": "search_documents", "arguments": {"query": "launch budget"}}
+{"type": "step", "tool": "search_all_documents", "arguments": {"query": "launch budget"}}
+{"type": "trace", "kind": "model", "name": "gemma4:e4b", "text": "", "tool_calls": [], "seconds": 0.5, "at": 0.6}
 {"type": "token", "text": "The "}
 {"type": "done", "question": "...", "answer": "...", "sources": [], "steps": []}
 ```
 
+`trace` lines carry each finished model call, tool result and history summary for the interface's debug view (some fields are left out above).
+
 If the run fails, the last line is `{"type": "error", "detail": "..."}`.
+
+### `GET /agent/threads`
+
+Lists the stored conversations, the most recently used first, with `id`, `title` (the first question), `updated_at` and, for a conversation about one document, `document_id`.
 
 ### `GET /agent/threads/{thread_id}`
 
-Returns the conversation so far as a list of questions with their answers, sources and steps. `answer` is `null` when a run was interrupted.
+Returns the conversation so far as a list of questions with their answers, sources, steps and trace. `answer` is `null` when a run was interrupted.
+
+### `DELETE /agent/threads/{thread_id}`
+
+Deletes a conversation and everything stored for it.
 
 ## MCP server
 

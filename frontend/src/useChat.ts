@@ -5,18 +5,22 @@ export interface ChatTurn extends Turn {
   error?: string;
 }
 
-/** Chat state for one conversation: loads its history, sends questions, applies streamed events. */
-export function useChat(threadId: string) {
+/**
+ * Chat state for one conversation: loads its history, sends questions, applies streamed events.
+ * With a document, the conversation is about that document only.
+ */
+export function useChat(threadId: string, documentId: string | null) {
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState("");
   const running = useRef<AbortController | null>(null);
+  const historyLoaded = useRef<Promise<unknown>>(Promise.resolve());
 
   useEffect(() => {
     let current = true;
     setTurns([]);
     setLoadError("");
-    loadThread(threadId)
+    historyLoaded.current = loadThread(threadId)
       // A question asked before the history arrived must stay at the end.
       .then((history) => current && setTurns((asked) => [...history, ...asked]))
       .catch((error: Error) => current && setLoadError(error.message));
@@ -31,7 +35,7 @@ export function useChat(threadId: string) {
     const controller = new AbortController();
     running.current = controller;
     setBusy(true);
-    setTurns((all) => [...all, { question, answer: null, sources: [], steps: [] }]);
+    setTurns((all) => [...all, { question, answer: null, sources: [], steps: [], trace: [] }]);
 
     // Once stopped or switched to another conversation, late events are ignored.
     const update = (change: (turn: ChatTurn) => ChatTurn) => {
@@ -40,16 +44,21 @@ export function useChat(threadId: string) {
 
     let finished = false;
     try {
-      for await (const event of askAgent(question, threadId, controller.signal)) {
+      // Otherwise the history could already contain this question, and show it twice.
+      await historyLoaded.current;
+      for await (const event of askAgent(question, threadId, documentId, controller.signal)) {
         if (event.type === "token") {
           update((turn) => ({ ...turn, answer: (turn.answer ?? "") + event.text }));
         } else if (event.type === "step") {
           // Text written before a tool call is not the final answer.
           const step = { tool: event.tool, arguments: event.arguments };
           update((turn) => ({ ...turn, answer: null, steps: [...turn.steps, step] }));
+        } else if (event.type === "trace") {
+          const { type, ...entry } = event;
+          update((turn) => ({ ...turn, trace: [...turn.trace, entry] }));
         } else if (event.type === "done") {
           finished = true;
-          update(() => ({ question, answer: event.answer, sources: event.sources, steps: event.steps }));
+          update((turn) => ({ ...turn, question, answer: event.answer, sources: event.sources, steps: event.steps }));
         } else {
           finished = true;
           update((turn) => ({ ...turn, error: event.detail }));
