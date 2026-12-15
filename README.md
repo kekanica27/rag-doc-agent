@@ -1,4 +1,4 @@
-# FastAPI_RAG
+# Document Agent
 
 A FastAPI application for asking questions about uploaded PDF and text documents. It provides direct document endpoints and a LangGraph agent that can list, search, summarize and compare the uploaded documents, with conversation summaries and SQLite checkpoint persistence. An MCP server offers document search to other clients.
 

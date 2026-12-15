@@ -39,7 +39,7 @@ async def lifespan(app: FastAPI):
         yield
 
 
-app = FastAPI(lifespan=lifespan)
+app = FastAPI(title="Document Agent", lifespan=lifespan)
 
 def get_llm_client(request: Request):
     return request.app.state.llm_client
