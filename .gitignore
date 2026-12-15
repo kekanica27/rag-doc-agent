@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# Frontend
+node_modules/
+frontend/dist/
+*.tsbuildinfo
+
+# Local configuration
+.env
+
+# Runtime data: conversations, metadata, vectors and uploaded files
+*.db
+*.db-shm
+*.db-wal
+chroma_db/
+
+# Uploads and sample PDFs (third-party material, not ours to redistribute)
+data/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
