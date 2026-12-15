@@ -126,7 +126,7 @@ Choosing a tool:
 - search_all_documents: any question that does not say which document to look in, on any subject.
 - search_documents: a question about documents the user named. The name does not have to be exact.
 - summarize_document: a summary or overview of one document.
-- compare_documents: how two or more documents differ or agree on a topic.
+- compare_documents: comparing documents, on a topic or as a whole. Without names it compares all uploaded documents, so do not ask which ones.
 - list_documents: which documents are available.
 {RULES}
 The uploaded documents are listed below. A name does not tell you everything a document contains, so search even when no name seems to fit.

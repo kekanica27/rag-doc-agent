@@ -92,6 +92,26 @@ export async function deleteDocument(id: string): Promise<void> {
   await request(`/documents/${id}`, { method: "DELETE" });
 }
 
+export interface DocumentSummary {
+  summary: string;
+  sources: Source[];
+}
+
+// The server keeps each summary after writing it, and this keeps it for the page, so opening one again is instant.
+// A request still running is shared, so clicking again while the summary is being written does not start another.
+const summaries = new Map<string, Promise<DocumentSummary>>();
+
+export function getSummary(id: string): Promise<DocumentSummary> {
+  let summary = summaries.get(id);
+  if (!summary) {
+    summary = request(`/documents/${id}/summary`, { method: "POST" }).then((response) => response.json());
+    summaries.set(id, summary);
+    // A failed request is not kept, so it can be tried again.
+    summary.catch(() => summaries.delete(id));
+  }
+  return summary;
+}
+
 export async function listThreads(): Promise<ThreadInfo[]> {
   return (await request("/agent/threads")).json();
 }

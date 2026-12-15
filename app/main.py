@@ -114,7 +114,9 @@ def document_detail(document_id: str, req: Request):
 def document_file(document_id: str, req: Request):
     """The original upload, shown in the browser rather than downloaded."""
     document = get_document(req.app.state.document_db_path, document_id)
-    path = next(req.app.state.uploads_directory.glob(f"{document['id']}.*"), None) if document else None
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found")
+    path = next(req.app.state.uploads_directory.glob(f"{document['id']}.*"), None)
     if not path:
         raise HTTPException(status_code=404, detail="Document file not found")
     # The type comes from the checked extension, never from the uploader, so a file cannot run as a web page.

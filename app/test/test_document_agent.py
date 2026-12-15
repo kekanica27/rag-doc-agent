@@ -167,6 +167,21 @@ def test_chat_about_one_document_stays_with_it(client, monkeypatch):
     assert unknown.status_code == 404
 
 
+def test_chat_about_one_document_reads_its_closest_passages_without_the_cut_off(client):
+    heron_id = upload(client, "heron.txt", HERON)
+    query = {"query": "selling price"}  # shares no word with the document, so it is beyond the cut-off
+
+    _, outputs = ask_agent(client, ("search_all_documents", query))
+    assert outputs == ["No relevant passages were found."]
+
+    app.state.llm_client.client.script = [
+        AIMessage(content="", tool_calls=[{"name": "search_this_document", "args": query, "id": "1"}]),
+        AIMessage(content="done"),
+    ]
+    body = client.post("/agent/ask", json={"question": "price?", "thread_id": "one", "document_id": heron_id}).json()
+    assert body["sources"] == [{"document_name": "heron.txt", "page": 1}]
+
+
 def test_compare_returns_passages_from_each_document(client):
     upload(client, "heron.txt", HERON)
     upload(client, "egret.txt", EGRET)
@@ -177,6 +192,36 @@ def test_compare_returns_passages_from_each_document(client):
 
     assert HERON in outputs[0] and EGRET in outputs[0]
     assert len(body["sources"]) == 2
+
+
+def test_compare_without_names_uses_all_documents(client):
+    upload(client, "heron.txt", HERON)
+    upload(client, "egret.txt", EGRET)
+
+    body, outputs = ask_agent(
+        client,
+        ("compare_documents", {"topic": "launch budget"}),
+        ("compare_documents", {}),
+    )
+
+    assert HERON in outputs[0] and EGRET in outputs[0]
+    assert "## heron.txt\nSummary of heron.txt" in outputs[1] and "## egret.txt\nSummary of egret.txt" in outputs[1]
+    assert len(app.state.llm_client.prompts) == 2
+    assert {"document_name": "egret.txt", "page": None} in body["sources"]
+
+
+def test_compare_without_names_needs_two_documents_and_limits_whole_comparisons(client, monkeypatch):
+    upload(client, "heron.txt", HERON)
+    _, outputs = ask_agent(client, ("compare_documents", {}))
+    assert "at least two different documents. 1 uploaded" in outputs[0]
+
+    upload(client, "egret.txt", EGRET)
+    upload(client, "crane.txt", "Project Crane launch budget is 500 euros.")
+    monkeypatch.setattr(settings, "compare_max_documents", 2)
+    _, outputs = ask_agent(client, ("compare_documents", {}), ("compare_documents", {"topic": "budget"}))
+    assert "too many to compare as a whole" in outputs[0] and "crane.txt" in outputs[0]
+    assert "## crane.txt" in outputs[1]
+    assert app.state.llm_client.prompts == []
 
 
 def test_unknown_and_ambiguous_names_are_explained_to_the_model(client):

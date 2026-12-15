@@ -1,0 +1,12 @@
+{
+  "name": "document-agent-evals",
+  "private": true,
+  "scripts": {
+    "server": "exec ../.venv/bin/python server.py",
+    "eval": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 METADATA_SERVER_DETECTION=none PROMPTFOO_PYTHON=../.venv/bin/python promptfoo eval --no-cache",
+    "view": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 METADATA_SERVER_DETECTION=none PROMPTFOO_PYTHON=../.venv/bin/python promptfoo view"
+  },
+  "devDependencies": {
+    "promptfoo": "0.120.19"
+  }
+}

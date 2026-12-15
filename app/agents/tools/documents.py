@@ -76,27 +76,44 @@ def create_document_tools(vector_store, db_path: Path, llm_client: LLMClient) ->
         return summarize(document)
 
     @tool(response_format="content_and_artifact")
-    def compare_documents(document_names: list[str], topic: str):
+    def compare_documents(document_names: list[str] | None = None, topic: str = ""):
         """
-        Get passages about one topic from each of two or more documents, to compare them.
+        Get material from each of two or more documents, to compare them.
 
-        Use when the user asks how documents differ or agree on something. To compare
-        documents as a whole, call summarize_document for each one instead.
+        Use when the user asks to compare documents or how they differ or agree.
+        document_names: the documents to compare. Leave empty to compare all uploaded documents.
+        topic: what to compare, such as "launch budget". Leave empty to compare the documents as a whole.
         """
-        try:
-            documents = [document_service.resolve_document(db_path, name) for name in document_names]
-        except DocumentLookupError as error:
-            return str(error), []
+        if document_names:
+            try:
+                documents = [document_service.resolve_document(db_path, name) for name in document_names]
+            except DocumentLookupError as error:
+                return str(error), []
+        else:
+            documents = list_document_records(db_path)
         unique = {document["id"]: document for document in documents}
         if len(unique) < 2:
-            return "Name at least two different documents to compare.", []
+            return "Comparing needs at least two different documents." + (
+                "" if document_names else f" {len(unique)} uploaded."
+            ), []
+        if not topic.strip() and len(unique) > settings.compare_max_documents:
+            names = ", ".join(document["name"] for document in unique.values())
+            return (
+                f"There are {len(unique)} documents, too many to compare as a whole. "
+                f"Ask the user which ones to compare, or for a topic. Documents: {names}"
+            ), []
 
-        # Searching one document at a time stops the closest match from crowding out the others.
         sections, sources = [], []
         for document in unique.values():
-            result = document_service.search_documents(topic, vector_store, db_path, [document["id"]], top_k=2)
-            sections.append(f"## {document['name']}\n{result['context'] or NO_MATCH}")
-            sources.extend(result["sources"])
+            if topic.strip():
+                # Searching one document at a time stops the closest match from crowding out the others.
+                result = document_service.search_documents(topic, vector_store, db_path, [document["id"]], top_k=2)
+                sections.append(f"## {document['name']}\n{result['context'] or NO_MATCH}")
+                sources.extend(result["sources"])
+            else:
+                text, document_sources = summarize(document)
+                sections.append(f"## {document['name']}\n{text}")
+                sources.extend(document_sources)
         return "\n\n".join(sections), sources
 
     @tool(response_format="content_and_artifact")
@@ -105,7 +122,8 @@ def create_document_tools(vector_store, db_path: Path, llm_client: LLMClient) ->
         document = get_document(db_path, state.get("document_id", ""))
         if not document:
             return DOCUMENT_DELETED, []
-        result = document_service.search_documents(query, vector_store, db_path, [document["id"]])
+        # The user chose this document, so its closest passages are always worth reading: no cut-off.
+        result = document_service.search_documents(query, vector_store, db_path, [document["id"]], cut_off=False)
         return result["context"] or NO_MATCH, result["sources"]
 
     @tool(response_format="content_and_artifact")

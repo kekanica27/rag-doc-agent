@@ -1,0 +1,39 @@
+# Prompt tests for the document agent. Start the eval server first (npm run server), then: npm run eval
+# Each test asks `query` in a new chat. `document` makes it a chat about that one document.
+# The context-* checks judge the passages the tools returned, which the provider puts in metadata.context.
+description: Document agent
+
+prompts:
+  - "{{query}}"
+
+providers:
+  - id: file://provider.py
+    label: document-agent
+
+defaultTest:
+  options:
+    # Judges the llm-rubric and context-* checks. A model judging answers like its own is lenient, so a larger one is better.
+    provider: ollama:chat:gemma4:e4b
+
+evaluateOptions:
+  maxConcurrency: 1 # one local model answers one question at a time
+
+tests:
+  - description: A chat about one document searches that document
+    vars:
+      document: project_heron_launch_plan.pdf
+      query: What is the total launch budget?
+    assert:
+      - type: javascript
+        value: context.providerResponse.metadata.tools.some((step) => step.tool === 'search_this_document')
+
+  - description: The answer gives the price from the passages and nothing unrelated
+    vars:
+      document: project_heron_launch_plan.pdf
+      query: How much will the bottle sell for?
+    assert:
+      - type: llm-rubric
+        value: >-
+          The answer says the bottle sells for 49 euros. It adds nothing unrelated to the price, such as the
+          launch budget, budget items, launch date, sales targets or risks. Naming the document or page it
+          comes from is fine.

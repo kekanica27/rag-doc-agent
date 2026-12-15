@@ -1,32 +1,26 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { DocumentInfo, Source, ThreadInfo } from "./api";
 import Chat from "./Chat";
 import Documents from "./Documents";
-import Preview, { type PreviewTarget } from "./Preview";
+import Preview from "./Preview";
+import Summary from "./Summary";
 import Threads from "./Threads";
 import { useChat } from "./useChat";
 
 export default function App() {
   const [threadId, setThreadId] = useState(() => localStorage.getItem("threadId") ?? crypto.randomUUID());
   const [documents, setDocuments] = useState<DocumentInfo[] | null>(null);
-  const [preview, setPreview] = useState<PreviewTarget | null>(null);
+  // One panel beside the chat: a document's file at a page, or its summary.
+  const [panel, setPanel] = useState<{ kind: "preview" | "summary"; document: DocumentInfo; page: number | null } | null>(null);
   const [threads, setThreads] = useState<ThreadInfo[] | null>(null);
   // A chat about one document that has no questions yet, so the server does not know it.
   const [draft, setDraft] = useState<{ threadId: string; documentId: string } | null>(null);
-  const [queued, setQueued] = useState("");
 
   const scopeId = draft?.threadId === threadId
     ? draft.documentId
     : threads?.find((thread) => thread.id === threadId)?.document_id ?? null;
   const scope = documents?.find((document) => document.id === scopeId) ?? null;
   const chat = useChat(threadId, scope?.id ?? null);
-
-  // Runs after useChat has moved to the new chat.
-  useEffect(() => {
-    if (!queued) return;
-    setQueued("");
-    chat.ask(queued);
-  }, [queued]);
 
   function openThread(id: string) {
     localStorage.setItem("threadId", id);
@@ -39,17 +33,6 @@ export default function App() {
     openThread(id);
   }
 
-  function summarize(document: DocumentInfo) {
-    const question = `Summarize the document "${document.name}".`;
-    if (scopeId && scopeId !== document.id) {
-      // The current chat can only read its own document.
-      openDocumentChat(document);
-      setQueued(question);
-    } else {
-      chat.ask(question);
-    }
-  }
-
   /** Sources carry only a name, so one that was renamed, deleted or is not unique cannot be opened. */
   function findSource(source: Source): DocumentInfo | null {
     const matches = documents?.filter((document) => document.name === source.document_name) ?? [];
@@ -57,19 +40,19 @@ export default function App() {
   }
 
   // Looked up again on each render, so a rename shows and a deleted document closes.
-  const previewed = preview && documents?.find((document) => document.id === preview.document.id);
+  const shown = panel && documents?.find((document) => document.id === panel.document.id);
 
   return (
-    <div className={previewed ? "app previewing" : "app"}>
+    <div className={shown ? "app previewing" : "app"}>
       <aside className="sidebar">
         <h1>Document Agent</h1>
         <Documents
           documents={documents}
           onChange={setDocuments}
           chatBusy={chat.busy}
-          onPreview={(document) => setPreview({ document, page: null })}
+          onPreview={(document) => setPanel({ kind: "preview", document, page: null })}
           onChat={openDocumentChat}
-          onSummarize={summarize}
+          onSummarize={(document) => setPanel({ kind: "summary", document, page: null })}
         />
         <Threads
           threads={threads}
@@ -88,10 +71,20 @@ export default function App() {
         canOpen={(source) => findSource(source) !== null}
         onOpenSource={(source) => {
           const document = findSource(source);
-          if (document) setPreview({ document, page: source.page });
+          if (document) setPanel({ kind: "preview", document, page: source.page });
         }}
       />
-      {previewed && <Preview target={{ document: previewed, page: preview.page }} onClose={() => setPreview(null)} />}
+      {shown && panel.kind === "preview" && (
+        <Preview target={{ document: shown, page: panel.page }} onClose={() => setPanel(null)} />
+      )}
+      {shown && panel.kind === "summary" && (
+        <Summary
+          document={shown}
+          chatBusy={chat.busy}
+          onChat={() => openDocumentChat(shown)}
+          onClose={() => setPanel(null)}
+        />
+      )}
     </div>
   );
 }

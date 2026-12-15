@@ -70,8 +70,8 @@ def load_pdf(file_path):
 def split_pages(pages, document_name):
     extracted_data = []
     text_splitter = RecursiveCharacterTextSplitter(
-        chunk_size=1000,
-        chunk_overlap=200
+        chunk_size=settings.chunk_size,
+        chunk_overlap=settings.chunk_overlap,
     )
     for page in pages:
         page_number = page["page"]

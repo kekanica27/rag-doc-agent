@@ -144,7 +144,7 @@ export default function Documents({ documents, onChange, chatBusy, onPreview, on
                     Chat
                   </button>
                   <button type="button" aria-label={`Preview ${document.name}`} onClick={() => onPreview(document)}>Preview</button>
-                  <button type="button" disabled={chatBusy} onClick={() => onSummarize(document)}>Summarize</button>
+                  <button type="button" aria-label={`Summary of ${document.name}`} onClick={() => onSummarize(document)}>Summary</button>
                   <button
                     type="button"
                     aria-label={`Rename ${document.name}`}

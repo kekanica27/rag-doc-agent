@@ -1,6 +1,6 @@
-# FastAPI_RAG
+# Document Agent
 
-A FastAPI application for asking questions about uploaded PDF and text documents. It provides direct document endpoints and a LangGraph agent that can list, search, summarize and compare the uploaded documents, with conversation summaries and SQLite checkpoint persistence. An MCP server offers document search to other clients.
+A Document Agent application for asking questions about uploaded PDF and text documents. It provides direct document endpoints and a LangGraph agent that can list, search, summarize and compare the uploaded documents, with conversation summaries and SQLite checkpoint persistence. An MCP server offers document search to other clients.
 
 ## Requirements
 
@@ -66,6 +66,7 @@ Without a build, `/` opens the API documentation.
 | `src/Documents.tsx`, `src/Threads.tsx` | The sidebar: documents and earlier chats |
 | `src/Chat.tsx`, `src/Trace.tsx` | The conversation and its debug view |
 | `src/Preview.tsx` | PDF and TXT preview |
+| `src/Summary.tsx` | A document's stored summary, shown beside the chat without asking the agent |
 | `src/styles.css` | All styling; colours are variables at the top |
 
 ## Test
@@ -75,6 +76,32 @@ python -m pytest
 ```
 
 The tests replace Ollama and the embedding model with fakes, so they run offline in a few seconds and do not touch your local databases.
+
+### Prompt tests
+
+`evals/` holds prompt tests run with [promptfoo](https://www.promptfoo.dev): real questions to the agent with the real models, checked by rules or by a model acting as judge. They are not part of `pytest`; run them when you change the model, prompts, tools or retrieval settings. Ollama must be running. Once, install promptfoo:
+
+```bash
+cd evals
+npm install
+```
+
+Then start the eval server in one terminal and run the tests in another, both from `evals/`:
+
+```bash
+npm run server   # the app on port 8001 with temporary storage and the PDFs in evals/documents
+npm run eval     # ask every test question and check the answers
+npm run view     # optional: the results in the browser
+```
+
+The server never touches your own documents and chats, and deletes its storage when stopped with Ctrl+C. The PDFs hold invented facts, so a right answer can only come from them.
+
+Tests are in `evals/promptfooconfig.yaml`. Each one asks a question, in a chat about one document when `document` is set, and checks the answer:
+
+- `javascript`: the tool calls and sources are in `context.providerResponse.metadata` (`tools`, `sources`), for example to check that a search tool was called.
+- `llm-rubric`: a model judges the answer against a description, for example that it is relevant and adds nothing unrelated. The judge is `gemma4:e4b`, set under `defaultTest`; a larger model judges more strictly.
+
+`evals/provider.py` connects promptfoo to the eval server. promptfoo 0.120.19 is the newest that runs on Node 22.6; with Node 22.22 or later it can be updated. `evals/documents/make_test_pdfs.py` rebuilds the PDFs (`pip install reportlab`).
 
 ## Document API
 
@@ -150,7 +177,7 @@ Uses the LangGraph agent, which chooses between these tools:
 | `search_all_documents` | Find passages across every document, when the question names none |
 | `search_documents` | Find passages in the named documents; names do not have to be exact |
 | `summarize_document` | Summarize one whole document |
-| `compare_documents` | Get passages on one topic from each of several documents |
+| `compare_documents` | Compare documents on one topic (passages from each) or as a whole (their summaries). Without names it compares all uploaded documents |
 
 A conversation can instead be about one document: send its ID as `document_id` with the first question. The thread remembers it, and the agent then has only `search_this_document` and `summarize_this_document`.
 

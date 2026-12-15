@@ -43,8 +43,15 @@ def resolve_document(db_path: Path, reference: str) -> dict:
     raise DocumentLookupError(f"No document matches '{reference}'. Available documents: {available}.")
 
 
-def search_documents(query: str, vector_store, db_path: Path, references: list[str] | None = None, top_k: int | None = None) -> dict:
-    """Search the given documents, or every uploaded document when none are named."""
+def search_documents(
+    query: str, vector_store, db_path: Path, references: list[str] | None = None, top_k: int | None = None,
+    cut_off: bool = True,
+) -> dict:
+    """
+    Search the given documents, or every uploaded document when none are named.
+
+    Without the cut-off the closest passages are returned however far they are, for when the user chose the document.
+    """
     if references:
         documents = [resolve_document(db_path, reference) for reference in references]
     else:
@@ -55,7 +62,7 @@ def search_documents(query: str, vector_store, db_path: Path, references: list[s
         query,
         vector_store,
         top_k=top_k or settings.default_top_k,
-        threshold=settings.retrieval_threshold,
+        threshold=settings.retrieval_threshold if cut_off else None,
         filters={"document_id": {"$in": [document["id"] for document in documents]}},
     )
 
