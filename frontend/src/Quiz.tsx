@@ -170,7 +170,9 @@ export default function Quiz({ document, onOpenPage, onClose }: {
         {stage === "setup" && count === null && !error && <p className="hint">Measuring the document…</p>}
 
         {stage === "writing" && (
-          <p className="hint">Writing {pending} questions. This takes about a minute for ten; you can open other panels meanwhile.</p>
+          <p className="hint">
+            Writing {pending} {pending === 1 ? "question" : "questions"}. This can take a minute or two; you can open other panels meanwhile.
+          </p>
         )}
 
         {stage === "playing" && game?.kind === "playing" && (() => {
