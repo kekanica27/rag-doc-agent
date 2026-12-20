@@ -26,7 +26,7 @@ export default function Summary({ document, chatBusy, onChat, onClose }: {
   return (
     <section className="preview summary" aria-label={`Summary of ${document.name}`} aria-busy={!summary && !error}>
       <header>
-        <h2 title={document.name}>{document.name}</h2>
+        <h2 title={`Summary of ${document.name}`}>Summary of {document.name}</h2>
         <button type="button" disabled={chatBusy} onClick={onChat}>Chat about it</button>
         <button type="button" onClick={onClose}>Close</button>
       </header>

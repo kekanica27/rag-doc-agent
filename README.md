@@ -59,6 +59,8 @@ npm run dev
 
 Without a build, `/` opens the API documentation.
 
+To add files from Google Drive, install [Google Drive for desktop](https://www.google.com/drive/download/). It shows your Drive in Finder (under **Locations**), so the upload area's file chooser can open Drive files directly, with no setup in the app. Google Docs, Sheets and Slides are only links there: download a Google Doc as PDF first (**File > Download > PDF**).
+
 | File | Contents |
 | --- | --- |
 | `src/api.ts` | Typed API client and stream reader |

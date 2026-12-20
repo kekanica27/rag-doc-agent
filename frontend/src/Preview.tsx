@@ -14,7 +14,7 @@ export default function Preview({ target, onClose }: { target: PreviewTarget; on
   return (
     <section className="preview" aria-label={`Preview of ${document.name}`}>
       <header>
-        <h2 title={document.name}>{document.name}</h2>
+        <h2 title={`Preview of ${document.name}`}>Preview of {document.name}</h2>
         <a href={url} target="_blank" rel="noreferrer">Open in new tab</a>
         <button type="button" onClick={onClose}>Close</button>
       </header>
