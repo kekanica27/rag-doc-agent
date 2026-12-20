@@ -69,6 +69,7 @@ To add files from Google Drive, install [Google Drive for desktop](https://www.g
 | `src/Chat.tsx`, `src/Trace.tsx` | The conversation and its debug view |
 | `src/Preview.tsx` | PDF and TXT preview |
 | `src/Summary.tsx` | A document's stored summary, shown beside the chat without asking the agent |
+| `src/Quiz.tsx` | A multiple-choice quiz on one document, with the score at the end. Each document's quiz is kept in the browser's local storage until a new one is generated |
 | `src/styles.css` | All styling; colours are variables at the top |
 
 ## Test
@@ -173,6 +174,33 @@ Ask a question across several uploaded documents. Takes the same fields plus an 
 ### `POST /documents/{document_id}/summary`
 
 Generate a summary from that document's indexed text. Documents too long for one prompt are summarized section by section and then combined. The result is stored, so repeat requests are immediate. The response includes source page references.
+
+### `GET /documents/{document_id}/quiz` and `POST /documents/{document_id}/quiz`
+
+Multiple-choice questions to test what someone knows of a document. `GET` returns how many questions suit it: about one per two and a half pages, from 5 to 15, and at most one per passage.
+
+```json
+{"suggested_questions": 5, "max_questions": 6}
+```
+
+`POST` with `{"questions": 5}` (1 to 20) writes a new quiz each time. The passages are spread across the document, and the model writes the questions three at a time with Ollama's JSON output. It writes the correct answer and three wrong ones as separate fields, since small models often point at the wrong option when asked for its position. The server drops questions without four different answers and shuffles the options. Expect about a minute for ten questions with `gemma4:e4b`.
+
+```json
+{
+  "document_id": "…",
+  "questions": [
+    {
+      "question": "How many lakes host the demo days?",
+      "options": ["Seven lakes", "Six lakes", "Five lakes", "Four lakes"],
+      "answer": 1,
+      "explanation": "The document plans demo days at six lakes.",
+      "page": 2
+    }
+  ]
+}
+```
+
+`answer` is the position of the correct option. Fewer questions can come back than were asked for, if some fail the checks.
 
 Document ingestion normalizes source files into a source document before parsing, chunking, and embedding. This keeps local upload handling separate from the shared RAG pipeline so a future Drive adapter can feed the same ingestion path.
 

@@ -38,10 +38,15 @@ class FakeLLMClient:
     def __init__(self, *args, **kwargs):
         self.client = FakeChatModel()
         self.prompts = []
+        self.json_replies: list[str] = []  # played back by invoke_json, one per call
 
     def invoke(self, prompt: str) -> str:
         self.prompts.append(prompt)
         return f"summary {len(self.prompts)}"
+
+    def invoke_json(self, prompt: str, schema: dict) -> str:
+        self.prompts.append(prompt)
+        return self.json_replies.pop(0) if self.json_replies else '{"questions": []}'
 
 
 @pytest.fixture(autouse=True)

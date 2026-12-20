@@ -152,3 +152,24 @@ export async function* askAgent(
     for (const line of lines) if (line) yield JSON.parse(line);
   }
 }
+
+export interface QuizQuestion {
+  question: string;
+  options: string[];
+  answer: number; // the position of the correct option
+  explanation: string;
+  page: number | null;
+}
+
+export async function getQuizSize(id: string): Promise<{ suggested_questions: number; max_questions: number }> {
+  return (await request(`/documents/${id}/quiz`)).json();
+}
+
+export async function createQuiz(id: string, questions: number): Promise<QuizQuestion[]> {
+  const response = await request(`/documents/${id}/quiz`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ questions }),
+  });
+  return (await response.json()).questions;
+}

@@ -13,3 +13,7 @@ class OllamaClient:
     def invoke(self, prompt: str) -> str:
         response = self.client.invoke(prompt)
         return response.content
+
+    def invoke_json(self, prompt: str, schema: dict) -> str:
+        """Ollama keeps the reply to the JSON schema, so it can be parsed."""
+        return self.client.invoke(prompt, format=schema).content

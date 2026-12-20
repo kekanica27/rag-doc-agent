@@ -1,5 +1,6 @@
 import { useEffect, useState, type DragEvent, type FormEvent } from "react";
 import { SectionHeading, useCollapsed } from "./Collapsible";
+import { forgetQuiz } from "./Quiz";
 import { deleteDocument, listDocuments, renameDocument, uploadDocument, type DocumentInfo } from "./api";
 
 interface Props {
@@ -9,9 +10,10 @@ interface Props {
   onPreview: (document: DocumentInfo) => void;
   onChat: (document: DocumentInfo) => void;
   onSummarize: (document: DocumentInfo) => void;
+  onQuiz: (document: DocumentInfo) => void;
 }
 
-export default function Documents({ documents, onChange, chatBusy, onPreview, onChat, onSummarize }: Props) {
+export default function Documents({ documents, onChange, chatBusy, onPreview, onChat, onSummarize, onQuiz }: Props) {
   const [uploading, setUploading] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
   const [dragging, setDragging] = useState(false);
@@ -51,6 +53,7 @@ export default function Documents({ documents, onChange, chatBusy, onPreview, on
     setErrors([]);
     try {
       await deleteDocument(document.id);
+      forgetQuiz(document.id);
     } catch (error) {
       setErrors([(error as Error).message]);
     }
@@ -140,7 +143,17 @@ export default function Documents({ documents, onChange, chatBusy, onPreview, on
                     </button>
                     <button
                       type="button"
-                      className="delete"
+                      className="icon"
+                      title="Rename document"
+                      aria-label={`Rename ${document.name}`}
+                      // The server keeps the extension, so only the rest is edited.
+                      onClick={() => setEditing({ id: document.id, name: document.name.replace(/\.[^.]+$/, "") })}
+                    >
+                      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 3.5l2 2M3 13l.6-2.6 7.4-7.4 2 2-7.4 7.4z" /></svg>
+                    </button>
+                    <button
+                      type="button"
+                      className="icon delete"
                       title="Delete document"
                       aria-label={`Delete ${document.name}`}
                       onClick={() => remove(document)}
@@ -160,14 +173,7 @@ export default function Documents({ documents, onChange, chatBusy, onPreview, on
                         </button>
                         <button type="button" aria-label={`Preview ${document.name}`} onClick={() => onPreview(document)}>Preview</button>
                         <button type="button" aria-label={`Summary of ${document.name}`} onClick={() => onSummarize(document)}>Summary</button>
-                        <button
-                          type="button"
-                          aria-label={`Rename ${document.name}`}
-                          // The server keeps the extension, so only the rest is edited.
-                          onClick={() => setEditing({ id: document.id, name: document.name.replace(/\.[^.]+$/, "") })}
-                        >
-                          Rename
-                        </button>
+                        <button type="button" aria-label={`Quiz on ${document.name}`} onClick={() => onQuiz(document)}>Quiz</button>
                       </div>
                     )}
                   </>

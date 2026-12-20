@@ -63,6 +63,9 @@ class DocumentRenameRequest(BaseModel):
     # Names are shown to the model, so line breaks and control characters are not allowed.
     name: str = Field(min_length=1, max_length=200, pattern=r"^[^\x00-\x1f]+$")
 
+class QuizRequest(BaseModel):
+    questions: int = Field(ge=1, le=20)
+
 class DocumentAskRequest(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     question: str = Field(min_length=1)

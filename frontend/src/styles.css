@@ -87,13 +87,15 @@ button.primary:hover:not(:disabled) { background: var(--accent-strong); }
 
 .documents li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   border-radius: 8px;
 }
 .documents li.expanded { margin-block: 0.25rem; background: rgb(255 255 255 / 0.55); }
 .documents li .row { display: flex; align-items: center; gap: 0.6rem; min-width: 0; padding: 0.3rem 0.4rem; border-radius: 8px; background: none; color: var(--ink); font-weight: 500; text-align: left; }
-.documents li .row:hover:not(:disabled) { background: rgb(255 255 255 / 0.55); }
+/* As in the chat list, pointing at a document colours its name, and the open one is bold. */
+.documents li .row:hover:not(:disabled) { background: none; color: var(--accent); }
+.documents li.expanded .name { color: var(--accent-strong); font-weight: 700; }
 /* A small sheet of paper with a folded corner. */
 .documents .file {
   display: grid;
@@ -111,13 +113,13 @@ button.primary:hover:not(:disabled) { background: var(--accent-strong); }
 }
 .documents .name { overflow: hidden; font-size: 0.95rem; text-overflow: ellipsis; white-space: nowrap; }
 .documents li div { display: flex; flex-wrap: wrap; gap: 0.1rem; }
-.documents li .actions { grid-column: 1 / -1; flex-wrap: nowrap; gap: 0; padding: 0 0.25rem 0.35rem 1.75rem; }
+.documents li .actions { grid-column: 1 / -1; flex-wrap: wrap; gap: 0; padding: 0 0.25rem 0.35rem 1.75rem; }
 .documents li .actions button { padding: 0.25rem 0.45rem; }
 .documents li form { grid-column: 1 / -1; grid-template-columns: auto minmax(0, 1fr); align-items: center; padding: 0.3rem 0.4rem; }
 .documents li form div { grid-column: 2; gap: 0.4rem; }
 .documents li button { padding: 0.25rem 0.55rem; font-size: 0.875rem; }
 .documents li button:not(.primary) { background: none; }
-.documents li button:not(.primary):hover:not(:disabled) { background: white; }
+.documents li button:not(.primary, .row):hover:not(:disabled) { background: white; }
 .documents li form { display: grid; gap: 0.5rem 0.6rem; }
 .documents li input { width: 100%; padding: 0.3rem 0.6rem; border: 1px solid var(--accent); border-radius: 8px; background: var(--page); }
 
@@ -131,12 +133,16 @@ button.primary:hover:not(:disabled) { background: var(--accent-strong); }
 .threads .open[aria-current] span { color: var(--accent-strong); font-weight: 700; }
 .threads .open span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .threads small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 0.8rem; }
-.sidebar li .delete { display: grid; flex: none; padding: 0.45rem; }
+.sidebar li .delete, .sidebar li .icon { display: grid; flex: none; padding: 0.45rem; }
+.sidebar li .icon:hover:not(:disabled) { background: white; }
 .sidebar li .delete:hover:not(:disabled) { background: white; color: var(--danger); }
+.sidebar li .icon svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .sidebar li .delete svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 /* With a mouse, the delete button appears on the row being pointed at. */
 @media (hover: hover) {
   .sidebar li:not(:hover, :focus-within) .delete { opacity: 0; }
+  /* A document's buttons take no room until pointed at, so its name shows in full. */
+  .documents li:not(:hover, :focus-within) :is(.delete, .icon) { display: none; }
 }
 
 /* Preview */
@@ -147,10 +153,39 @@ button.primary:hover:not(:disabled) { background: var(--accent-strong); }
 .preview iframe { flex: 1; width: 100%; border: 0; }
 .summary-body { flex: 1; overflow-y: auto; padding: 0.5rem 1.5rem 1.5rem; }
 
+/* Quiz: green and red come in their own soft shades, so the answer reads at a glance. */
+.quiz .progress { flex: none; color: var(--muted); font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.quiz-setup { display: grid; gap: 1rem; justify-items: start; }
+.quiz-setup p { margin: 0; }
+.quiz-buttons { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.quiz-setup label { display: flex; align-items: center; gap: 0.75rem; font-weight: 500; }
+.quiz-setup input { width: 5rem; padding: 0.4rem 0.6rem; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+.quiz-text { margin: 0.5rem 0 1rem; font-size: 1.15rem; font-weight: 600; line-height: 1.4; }
+.quiz .options { display: grid; gap: 0.5rem; margin: 0 0 1rem; padding: 0; list-style: none; }
+.quiz .options button {
+  display: flex; align-items: flex-start; gap: 0.75rem; width: 100%; padding: 0.7rem 1rem;
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--page); color: var(--ink);
+  font-weight: 400; text-align: left; line-height: 1.4;
+}
+.quiz .options button:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
+.quiz .options button:disabled { opacity: 1; }
+.quiz .options button:disabled:not(.right):not(.wrong) { color: var(--muted); }
+.quiz .options .letter { flex: none; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--panel); color: var(--muted); font-size: 0.8rem; font-weight: 700; line-height: 1.5rem; text-align: center; }
+.quiz .options .right { border-color: #2e7d4f; background: #e8f5ee; }
+.quiz .options .right .letter { background: #2e7d4f; color: white; }
+.quiz .options .wrong { border-color: var(--danger); background: var(--danger-soft); }
+.quiz .options .wrong .letter { background: var(--danger); color: white; }
+.quiz .feedback { margin: 0 0 1rem; padding: 0.75rem 1rem; border-radius: var(--radius); line-height: 1.5; }
+.quiz .feedback.right { background: #e8f5ee; }
+.quiz .feedback.wrong { background: var(--danger-soft); }
+.quiz-done { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+.quiz-done p { flex-basis: 100%; margin: 0; }
+.quiz-done .score { margin-top: 1rem; font-size: 2.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+
 /* Chat */
 .chat { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .chat header { display: flex; align-items: center; gap: 1.25rem; padding: 0.75rem 1rem 0.75rem 1.5rem; }
-.chat header h2 { flex: 1; overflow: hidden; font-size: 1.1rem; text-overflow: ellipsis; white-space: nowrap; }
+.chat header h2 { flex: 1; overflow: hidden; font-size: 1.5rem; text-overflow: ellipsis; white-space: nowrap; }
 .debug { display: flex; align-items: center; gap: 0.45rem; cursor: pointer; }
 /* The checkbox drawn as a switch. */
 .debug input { appearance: none; width: 2.2rem; height: 1.3rem; margin: 0; padding: 0.15rem; border-radius: 99px; background: #8595a5; cursor: pointer; transition: background-color 0.15s; }
@@ -186,8 +221,8 @@ button.primary:hover:not(:disabled) { background: var(--accent-strong); }
 .answer li::marker { color: var(--accent); }
 .answer a { color: var(--accent); }
 /* A citation in the text, opening the preview at that page. */
-.answer .cite { padding: 0; border-radius: 0; background: none; color: var(--accent); font-size: 0.85em; font-weight: 500; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
-.answer .cite:hover:not(:disabled) { background: none; color: var(--accent-strong); }
+.answer .cite, .quiz .feedback .cite { padding: 0; border-radius: 0; background: none; color: var(--accent); font-size: 0.85em; font-weight: 500; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.answer .cite:hover:not(:disabled), .quiz .feedback .cite:hover:not(:disabled) { background: none; color: var(--accent-strong); }
 .answer blockquote { margin: 1rem 0; padding: 0.1rem 1.1rem; border-radius: var(--radius); background: var(--panel); }
 .answer code { padding: 0.1em 0.35em; border-radius: 4px; background: var(--panel); font-size: 0.9em; }
 .answer pre { overflow-x: auto; padding: 1rem; border-radius: var(--radius); background: var(--panel); }
@@ -228,7 +263,7 @@ button.primary:hover:not(:disabled) { background: var(--accent-strong); }
 @media (max-width: 760px) {
   .app, .app.previewing { gap: 0; padding: 0; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .sidebar { display: block; border-radius: 0 0 20px 20px; max-height: 38dvh; padding: 1rem; overflow-y: auto; }
-  .sidebar h1 { font-size: 1.25rem; }
+  .sidebar h1, .chat header h2 { font-size: 1.25rem; }
   .sidebar section { margin: 1rem 0 0; padding: 0; overflow: visible; }
   .previewing .chat { grid-area: auto; }
   .preview { position: fixed; inset: 0; border: 0; border-radius: 0; }

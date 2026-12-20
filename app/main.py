@@ -6,13 +6,13 @@ from app.logging_config import setup_logging
 from app.rag.ingestion import load_vector_store
 from contextlib import asynccontextmanager
 from app.services.rag_service import generate_response, GenerationError, RetrievalError
-from app.schemas import AskResponse, AgentAskRequest, AgentAskResponse, ConversationTurn, DocumentSummaryResponse, DocumentAskRequest, DocumentRenameRequest, MultiDocumentSearchRequest, ThreadInfo
+from app.schemas import AskResponse, AgentAskRequest, AgentAskResponse, ConversationTurn, DocumentSummaryResponse, DocumentAskRequest, DocumentRenameRequest, MultiDocumentSearchRequest, QuizRequest, ThreadInfo
 from app.config import PROJECT_ROOT, settings
 from app.rag.ollama_client import OllamaClient
 from app.agents.agent import create_rag_agent, describe_turn
 from app.agents.streaming import agent_input, conversation_turns, list_threads, stream_answer
 from app.agents.tools.documents import create_document_tools
-from app.services import document_service
+from app.services import document_service, quiz_service
 from app.documents import (LocalUploadSource, initialize_document_db, list_documents,
     get_document, delete_document_record, ingest_source, rename_document, save_document_record)
 import logging
@@ -168,6 +168,34 @@ def summarize_document(document_id: str, req: Request, llm_client=Depends(get_ll
         raise HTTPException(status_code=422, detail="Document has no extractable text")
     sources = [{"document_name": document["name"], "page": page, "document_id": document_id} for page in result["pages"]]
     return {"document_id": document_id, "summary": result["summary"], "sources": sources}
+
+@app.get("/documents/{document_id}/quiz")
+def quiz_size(document_id: str, req: Request):
+    """How many questions suit the document's length, and the most that can be asked for."""
+    document = get_document(req.app.state.document_db_path, document_id)
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found")
+    size = quiz_service.quiz_size(req.app.state.vector_store, document)
+    if size is None:
+        raise HTTPException(status_code=422, detail="Document has no extractable text")
+    return {"suggested_questions": size[0], "max_questions": size[1]}
+
+@app.post("/documents/{document_id}/quiz")
+def create_quiz(document_id: str, request: QuizRequest, req: Request, llm_client=Depends(get_llm_client)):
+    """New multiple-choice questions about the document, from passages across it."""
+    document = get_document(req.app.state.document_db_path, document_id)
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found")
+    try:
+        questions = quiz_service.generate_quiz(document, req.app.state.vector_store, llm_client, request.questions)
+    except Exception as exc:
+        logger.exception("Quiz generation failed")
+        raise HTTPException(status_code=502, detail="Failed to write quiz questions") from exc
+    if questions is None:
+        raise HTTPException(status_code=422, detail="Document has no extractable text")
+    if not questions:
+        raise HTTPException(status_code=502, detail="The model wrote no usable questions. Try again.")
+    return {"document_id": document_id, "questions": questions}
 
 def check_document(request: AgentAskRequest, req: Request):
     if request.document_id and not get_document(req.app.state.document_db_path, request.document_id):

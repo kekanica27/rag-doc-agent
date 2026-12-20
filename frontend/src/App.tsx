@@ -3,6 +3,7 @@ import type { DocumentInfo, Source, ThreadInfo } from "./api";
 import Chat from "./Chat";
 import Documents from "./Documents";
 import Preview from "./Preview";
+import Quiz from "./Quiz";
 import Summary from "./Summary";
 import Threads from "./Threads";
 import { useChat } from "./useChat";
@@ -10,8 +11,8 @@ import { useChat } from "./useChat";
 export default function App() {
   const [threadId, setThreadId] = useState(() => localStorage.getItem("threadId") ?? crypto.randomUUID());
   const [documents, setDocuments] = useState<DocumentInfo[] | null>(null);
-  // One panel beside the chat: a document's file at a page, or its summary.
-  const [panel, setPanel] = useState<{ kind: "preview" | "summary"; document: DocumentInfo; page: number | null } | null>(null);
+  // One panel beside the chat: a document's file at a page, its summary, or a quiz on it.
+  const [panel, setPanel] = useState<{ kind: "preview" | "summary" | "quiz"; document: DocumentInfo; page: number | null; fromQuiz?: boolean } | null>(null);
   const [threads, setThreads] = useState<ThreadInfo[] | null>(null);
   // A chat about one document that has no questions yet, so the server does not know it.
   const [draft, setDraft] = useState<{ threadId: string; documentId: string } | null>(null);
@@ -57,6 +58,7 @@ export default function App() {
           onPreview={(document) => setPanel({ kind: "preview", document, page: null })}
           onChat={openDocumentChat}
           onSummarize={(document) => setPanel({ kind: "summary", document, page: null })}
+          onQuiz={(document) => setPanel({ kind: "quiz", document, page: null })}
         />
         <Threads
           threads={threads}
@@ -79,13 +81,24 @@ export default function App() {
         }}
       />
       {shown && panel.kind === "preview" && (
-        <Preview target={{ document: shown, page: panel.page }} onClose={() => setPanel(null)} />
+        <Preview
+          target={{ document: shown, page: panel.page }}
+          closeLabel={panel.fromQuiz ? "Back to quiz" : "Close"}
+          onClose={() => setPanel(panel.fromQuiz ? { kind: "quiz", document: shown, page: null } : null)}
+        />
       )}
       {shown && panel.kind === "summary" && (
         <Summary
           document={shown}
           chatBusy={chat.busy}
           onChat={() => openDocumentChat(shown)}
+          onClose={() => setPanel(null)}
+        />
+      )}
+      {shown && panel.kind === "quiz" && (
+        <Quiz
+          document={shown}
+          onOpenPage={(page) => setPanel({ kind: "preview", document: shown, page, fromQuiz: true })}
           onClose={() => setPanel(null)}
         />
       )}
