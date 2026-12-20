@@ -65,7 +65,7 @@ To add files from Google Drive, install [Google Drive for desktop](https://www.g
 | --- | --- |
 | `src/api.ts` | Typed API client and stream reader |
 | `src/useChat.ts` | Conversation state |
-| `src/Documents.tsx`, `src/Threads.tsx` | The sidebar: documents and earlier chats |
+| `src/Documents.tsx`, `src/Threads.tsx`, `src/Collapsible.tsx` | The sidebar: documents and earlier chats, in sections that fold |
 | `src/Chat.tsx`, `src/Trace.tsx` | The conversation and its debug view |
 | `src/Preview.tsx` | PDF and TXT preview |
 | `src/Summary.tsx` | A document's stored summary, shown beside the chat without asking the agent |
@@ -146,7 +146,7 @@ Removes the document's chunks from Chroma, its local file, and its metadata.
 
 ### `POST /documents/{document_id}/ask`
 
-Ask a question scoped to one uploaded document. `top_k` is optional and defaults to `3`.
+Ask a question scoped to one uploaded document. `top_k` is optional and defaults to `3`. The closest passages are always used, without the `RETRIEVAL_THRESHOLD` cut-off, because the document was chosen.
 
 ```json
 {

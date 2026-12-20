@@ -21,12 +21,17 @@ def retrieve_document(file_path, file_name):
     documents = prepare_documents(document_chunks)
     return create_vector_store(documents)
 
-def generate_response(question: str, vector_store, llm_client: LLMClient, top_k: int | None =None, threshold: float| None =None, filters=None):
-
+def generate_response(question: str, vector_store, llm_client: LLMClient, top_k: int | None =None, threshold: float| None =None, filters=None, cut_off: bool = True):
+    """
+    Answer from the closest passages. threshold defaults to the configured cut-off; without the cut-off the
+    top_k passages are used however far they are, for when the user chose the document.
+    """
     if top_k is None:
         top_k = settings.default_top_k
 
-    if threshold is None:
+    if not cut_off:
+        threshold = None
+    elif threshold is None:
         threshold = settings.retrieval_threshold
 
     try:

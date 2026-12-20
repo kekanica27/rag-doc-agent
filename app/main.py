@@ -150,8 +150,9 @@ def ask_document(document_id: str, request: DocumentAskRequest, req: Request, ll
     document = get_document(req.app.state.document_db_path, document_id)
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
+    # The user chose this document, so its closest passages are always used: no cut-off.
     return generate_response(request.question, req.app.state.vector_store, llm_client,
-        top_k=request.top_k, filters={"document_id": document_id})
+        top_k=request.top_k, filters={"document_id": document_id}, cut_off=False)
 
 @app.post("/documents/{document_id}/summary", response_model=DocumentSummaryResponse)
 def summarize_document(document_id: str, req: Request, llm_client=Depends(get_llm_client)):

@@ -185,6 +185,15 @@ def test_chosen_documents_are_read_without_the_cut_off(client):
     assert body["sources"] == [{"document_name": "heron.txt", "page": 1}]
 
 
+def test_asking_one_document_directly_uses_its_closest_passages_without_the_cut_off(client):
+    heron_id = upload(client, "heron.txt", HERON)
+    question = {"question": "selling price"}  # shares no word with the document, so it is beyond the cut-off
+
+    assert client.post("/documents/search", json=question).json()["sources"] == []
+    body = client.post(f"/documents/{heron_id}/ask", json=question).json()
+    assert body["sources"] == [{"document_name": "heron.txt", "page": 1}]
+
+
 def test_compare_returns_passages_from_each_document(client):
     upload(client, "heron.txt", HERON)
     upload(client, "egret.txt", EGRET)

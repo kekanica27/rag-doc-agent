@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Markdown from "react-markdown";
 import type { Source, Step } from "./api";
 import Trace from "./Trace";
@@ -96,6 +96,17 @@ interface TurnProps extends Pick<Props, "canOpen" | "onOpenSource"> {
 }
 
 function TurnView({ turn, running, debug, canOpen, onOpenSource }: TurnProps) {
+  const names = documentNames(turn.sources);
+
+  // A citation link opens the preview at the cited page; a document renamed or deleted since stays plain text.
+  function citationLink({ href, children }: { href?: string; children?: ReactNode }) {
+    const target = href?.match(/^#source:(\d+):(\d*)$/);
+    if (!target) return <a href={href} target="_blank" rel="noreferrer">{children}</a>;
+    const source = { document_name: names[Number(target[1])], page: target[2] ? Number(target[2]) : null };
+    if (!source.document_name || !canOpen(source)) return <>{children}</>;
+    return <button type="button" className="cite" onClick={() => onOpenSource(source)}>{children}</button>;
+  }
+
   return (
     <article>
       <p className="question">{turn.question}</p>
@@ -105,12 +116,17 @@ function TurnView({ turn, running, debug, canOpen, onOpenSource }: TurnProps) {
           {turn.steps.map((step, index) => <li key={index}>{describeStep(step)}</li>)}
         </ul>
       )}
-      {turn.answer && <div className="answer"><Markdown>{turn.answer}</Markdown></div>}
+      {turn.answer && (
+        <div className="answer">
+          <Markdown components={{ a: citationLink }}>{linkCitations(turn.answer, turn.sources)}</Markdown>
+        </div>
+      )}
       {running && !turn.answer && <p className="hint working" role="status">Working…</p>}
       {!running && !turn.answer && !turn.error && <p className="hint">No answer: this question was interrupted.</p>}
       {turn.error && <p className="error" role="alert">{turn.error}</p>}
-      {turn.sources.length > 0 && (
-        <ul className="sources" aria-label="Sources">
+      {/* The answer links its sources where it uses them; this lists every passage read, for debugging. */}
+      {debug && turn.sources.length > 0 && (
+        <ul className="sources" aria-label="Passages read">
           {turn.sources.map((source) => (
             <li key={describeSource(source)}>
               {canOpen(source) ? (
@@ -124,6 +140,42 @@ function TurnView({ turn, running, debug, canOpen, onOpenSource }: TurnProps) {
       )}
     </article>
   );
+}
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const stem = (name: string) => name.replace(/\.[^.]+$/, "");
+/** The documents an answer used, longest name first so "plan v2.pdf" wins over "plan.pdf". Links refer to them by position. */
+const documentNames = (sources: Source[]) =>
+  [...new Set(sources.map((source) => source.document_name))].sort((a, b) => b.length - a.length);
+
+/**
+ * Turn the answer's citations into links to "#source:<document>:<page>". The agent is asked to cite as
+ * (name.pdf, page 3), but forms such as `name.pdf` on page 3, or the name without its extension before a
+ * page, are found too. Only documents the tools returned are linked; code blocks are left alone.
+ */
+function linkCitations(answer: string, sources: Source[]): string {
+  const names = documentNames(sources);
+  if (names.length === 0) return answer;
+  const page = String.raw`(?:,\s*|\s+on\s+|\s+)(?:page|p\.)\s*(\d+)`;
+  const full = names.map(escapeRegExp).join("|");
+  const stems = names.map(stem).filter((s) => s.length > 3).map(escapeRegExp).join("|");
+  // With its extension a name is linked even without a page; without it, only before a page, so common words stay plain.
+  const stemBranch = stems ? String.raw`|(${stems})\1${page}` : "";
+  const pattern = new RegExp(String.raw`([\x60"*]{0,2})(?:(${full})\1(?:${page})?${stemBranch})`, "gi");
+
+  function link(match: string, _quote: string, name?: string, namePage?: string, stemName?: string, stemPage?: string) {
+    const index = name
+      ? names.findIndex((n) => n.toLowerCase() === name.toLowerCase())
+      : names.findIndex((n) => stem(n).toLowerCase() === (stemName ?? "").toLowerCase());
+    if (index < 0) return match;
+    const pageNumber = namePage ?? stemPage ?? "";
+    return `[${names[index]}${pageNumber ? `, page ${pageNumber}` : ""}](#source:${index}:${pageNumber})`;
+  }
+
+  return answer
+    .split(/(\x60\x60\x60[\s\S]*?\x60\x60\x60)/)
+    .map((part, index) => (index % 2 ? part : part.replace(pattern, link)))
+    .join("");
 }
 
 function describeSource({ document_name, page }: Source): string {
