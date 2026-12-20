@@ -35,7 +35,7 @@ def create_document_tools(vector_store, db_path: Path, llm_client: LLMClient) ->
         result = document_service.summarize_document(document, vector_store, db_path, llm_client)
         if result is None:
             return f"{document['name']} has no extractable text.", []
-        return f"Summary of {document['name']}:\n{result['summary']}", [{"document_name": document["name"], "page": None}]
+        return f"Summary of {document['name']}:\n{result['summary']}", [{"document_name": document["name"], "page": None, "document_id": document["id"]}]
 
     @tool(response_format="content_and_artifact")
     def search_all_documents(query: str):

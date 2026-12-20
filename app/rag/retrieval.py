@@ -28,11 +28,15 @@ def retrieve_context(query: str, vector_store, *, top_k: int = 3, threshold: flo
         for document, score in results
     ]
 
-    sources = sorted({
-        (document.metadata["document_name"], document.metadata["page"])
-        for document, _ in results
-    })
-    sources = [{"document_name": name, "page": page} for name, page in sources]
+    # The id tells apart documents with the same name, so a citation opens the right one.
+    sources = sorted(
+        {
+            (document.metadata["document_name"], document.metadata["page"], document.metadata.get("document_id"))
+            for document, _ in results
+        },
+        key=lambda source: (source[0], source[1], source[2] or ""),
+    )
+    sources = [{"document_name": name, "page": page, "document_id": document_id} for name, page, document_id in sources]
 
     return {
         "chunks": chunk_distance,

@@ -210,7 +210,7 @@ def test_search_documents_across_selected_ids_and_excludes_unselected(monkeypatc
     assert "Alpha material" in across.json()["answer"]
     assert "Beta material" in across.json()["answer"]
     assert narrowed.status_code == 200
-    assert narrowed.json()["sources"] == [{"document_name": "alpha.pdf", "page": 2}]
+    assert narrowed.json()["sources"] == [{"document_name": "alpha.pdf", "page": 2, "document_id": "doc-a"}]
     assert "Gamma material" not in narrowed.json()["answer"]
 
 

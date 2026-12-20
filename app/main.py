@@ -166,7 +166,7 @@ def summarize_document(document_id: str, req: Request, llm_client=Depends(get_ll
         raise HTTPException(status_code=502, detail="Failed to generate document summary") from exc
     if result is None:
         raise HTTPException(status_code=422, detail="Document has no extractable text")
-    sources = [{"document_name": document["name"], "page": page} for page in result["pages"]]
+    sources = [{"document_name": document["name"], "page": page, "document_id": document_id} for page in result["pages"]]
     return {"document_id": document_id, "summary": result["summary"], "sources": sources}
 
 def check_document(request: AgentAskRequest, req: Request):

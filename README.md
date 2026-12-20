@@ -161,7 +161,7 @@ Returns an answer and its source pages:
 {
   "answer": "...",
   "sources": [
-    {"document_name": "PYTHON_PROGRAMMING_NOTES.pdf", "page": 12}
+    {"document_name": "PYTHON_PROGRAMMING_NOTES.pdf", "page": 12, "document_id": "3f2b…"}
   ]
 }
 ```
@@ -207,7 +207,7 @@ Returns the answer, the sources the tools used, and the tool calls the agent mad
 {
   "answer": "...",
   "thread_id": "conversation-1",
-  "sources": [{"document_name": "heron.txt", "page": 1}],
+  "sources": [{"document_name": "heron.txt", "page": 1, "document_id": "8c1d…"}],
   "steps": [{"tool": "search_all_documents", "arguments": {"query": "launch budget"}}]
 }
 ```

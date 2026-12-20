@@ -5,6 +5,7 @@ from langchain.agents import AgentState as BaseAgentState
 class Sources(BaseModel):
     document_name: str
     page: int
+    document_id: str | None = None  # missing in answers saved before ids were kept
 
 class AskResponse(BaseModel):
     answer: str
@@ -13,6 +14,7 @@ class AskResponse(BaseModel):
 class AgentSource(BaseModel):
     document_name: str
     page: int | None = None  # None when the whole document was used
+    document_id: str | None = None  # missing in answers saved before ids were kept
 
 class AgentStep(BaseModel):
     tool: str

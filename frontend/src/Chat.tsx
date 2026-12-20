@@ -96,14 +96,13 @@ interface TurnProps extends Pick<Props, "canOpen" | "onOpenSource"> {
 }
 
 function TurnView({ turn, running, debug, canOpen, onOpenSource }: TurnProps) {
-  const names = documentNames(turn.sources);
-
-  // A citation link opens the preview at the cited page; a document renamed or deleted since stays plain text.
+  // A citation link opens the preview at the cited page; a document deleted since stays plain text.
   function citationLink({ href, children }: { href?: string; children?: ReactNode }) {
     const target = href?.match(/^#source:(\d+):(\d*)$/);
     if (!target) return <a href={href} target="_blank" rel="noreferrer">{children}</a>;
-    const source = { document_name: names[Number(target[1])], page: target[2] ? Number(target[2]) : null };
-    if (!source.document_name || !canOpen(source)) return <>{children}</>;
+    const cited = turn.sources[Number(target[1])];
+    const source = cited && { ...cited, page: target[2] ? Number(target[2]) : null };
+    if (!source || !canOpen(source)) return <>{children}</>;
     return <button type="button" className="cite" onClick={() => onOpenSource(source)}>{children}</button>;
   }
 
@@ -124,32 +123,18 @@ function TurnView({ turn, running, debug, canOpen, onOpenSource }: TurnProps) {
       {running && !turn.answer && <p className="hint working" role="status">Working…</p>}
       {!running && !turn.answer && !turn.error && <p className="hint">No answer: this question was interrupted.</p>}
       {turn.error && <p className="error" role="alert">{turn.error}</p>}
-      {/* The answer links its sources where it uses them; this lists every passage read, for debugging. */}
-      {debug && turn.sources.length > 0 && (
-        <ul className="sources" aria-label="Passages read">
-          {turn.sources.map((source) => (
-            <li key={describeSource(source)}>
-              {canOpen(source) ? (
-                <button type="button" onClick={() => onOpenSource(source)}>{describeSource(source)}</button>
-              ) : (
-                describeSource(source)
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
     </article>
   );
 }
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const stem = (name: string) => name.replace(/\.[^.]+$/, "");
-/** The documents an answer used, longest name first so "plan v2.pdf" wins over "plan.pdf". Links refer to them by position. */
+/** The documents an answer used, longest name first so "plan v2.pdf" wins over "plan.pdf". */
 const documentNames = (sources: Source[]) =>
   [...new Set(sources.map((source) => source.document_name))].sort((a, b) => b.length - a.length);
 
 /**
- * Turn the answer's citations into links to "#source:<document>:<page>". The agent is asked to cite as
+ * Turn the answer's citations into links to "#source:<index in sources>:<page>". The agent is asked to cite as
  * (name.pdf, page 3), but forms such as `name.pdf` on page 3, or the name without its extension before a
  * page, are found too. Only documents the tools returned are linked; code blocks are left alone.
  */
@@ -169,17 +154,16 @@ function linkCitations(answer: string, sources: Source[]): string {
       : names.findIndex((n) => stem(n).toLowerCase() === (stemName ?? "").toLowerCase());
     if (index < 0) return match;
     const pageNumber = namePage ?? stemPage ?? "";
-    return `[${names[index]}${pageNumber ? `, page ${pageNumber}` : ""}](#source:${index}:${pageNumber})`;
+    // The source with this name and page, else any with this name; it carries the document's id.
+    const named = sources.filter((source) => source.document_name === names[index]);
+    const source = named.find((s) => String(s.page) === pageNumber) ?? named[0];
+    return `[${names[index]}${pageNumber ? `, page ${pageNumber}` : ""}](#source:${sources.indexOf(source)}:${pageNumber})`;
   }
 
   return answer
     .split(/(\x60\x60\x60[\s\S]*?\x60\x60\x60)/)
     .map((part, index) => (index % 2 ? part : part.replace(pattern, link)))
     .join("");
-}
-
-function describeSource({ document_name, page }: Source): string {
-  return page === null ? document_name : `${document_name}, p. ${page}`;
 }
 
 /** Add a case here for each new agent tool; unknown tools show their name. */

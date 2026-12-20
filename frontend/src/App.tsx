@@ -33,8 +33,12 @@ export default function App() {
     openThread(id);
   }
 
-  /** Sources carry only a name, so one that was renamed, deleted or is not unique cannot be opened. */
+  /**
+   * The document a source comes from: by id, so documents with the same name are told apart and a renamed one
+   * is still found. Older answers have no id; their source is found by name, when only one document has it.
+   */
   function findSource(source: Source): DocumentInfo | null {
+    if (source.document_id) return documents?.find((document) => document.id === source.document_id) ?? null;
     const matches = documents?.filter((document) => document.name === source.document_name) ?? [];
     return matches.length === 1 ? matches[0] : null;
   }

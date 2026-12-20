@@ -43,6 +43,11 @@ def client(monkeypatch, tmp_path):
         yield test_client
 
 
+def named(sources):
+    """Sources without their document ids, which are random."""
+    return [{key: value for key, value in source.items() if key != "document_id"} for source in sources]
+
+
 def upload(client, name, text):
     response = client.post("/documents", files={"file": (name, text.encode(), "text/plain")})
     assert response.status_code == 201
@@ -64,7 +69,7 @@ def ask_agent(client, *calls):
 
 
 def test_agent_searches_uploaded_document_and_reports_sources(client):
-    upload(client, "heron.txt", HERON)
+    heron_id = upload(client, "heron.txt", HERON)
     arguments = {"query": "Heron launch budget"}
 
     body, outputs = ask_agent(client, ("search_all_documents", arguments))
@@ -73,7 +78,7 @@ def test_agent_searches_uploaded_document_and_reports_sources(client):
     assert body == {
         "answer": "done",
         "thread_id": "t",
-        "sources": [{"document_name": "heron.txt", "page": 1}],
+        "sources": [{"document_name": "heron.txt", "page": 1, "document_id": heron_id}],
         "steps": [{"tool": "search_all_documents", "arguments": arguments}],
     }
 
@@ -84,7 +89,7 @@ def test_sources_and_steps_cover_only_the_latest_question(client):
 
     body, _ = ask_agent(client, ("list_documents", {}))
 
-    assert body["sources"] == []
+    assert named(body["sources"]) == []
     assert [step["tool"] for step in body["steps"]] == ["list_documents"]
 
 
@@ -95,7 +100,7 @@ def test_search_can_be_limited_to_named_documents(client):
     body, outputs = ask_agent(client, ("search_documents", {"query": "launch budget", "document_names": ["Egret"]}))
 
     assert EGRET in outputs[0] and HERON not in outputs[0]
-    assert body["sources"] == [{"document_name": "egret.txt", "page": 1}]
+    assert named(body["sources"]) == [{"document_name": "egret.txt", "page": 1}]
 
 
 def test_document_names_do_not_have_to_be_exact(client):
@@ -124,7 +129,7 @@ def test_search_is_added_when_the_model_answers_without_looking(client):
 
     done, kinds = ask("Project Heron launch budget")
     assert done["answer"] == "second"
-    assert done["sources"] == [{"document_name": "heron.txt", "page": 1}]
+    assert named(done["sources"]) == [{"document_name": "heron.txt", "page": 1}]
     assert kinds == ["app", "tool", "model"]
 
     # Nothing in the documents matches a greeting, so the model's own answer stands.
@@ -153,7 +158,7 @@ def test_chat_about_one_document_stays_with_it(client, monkeypatch):
 
     # The document is given once and remembered by the thread.
     for document_id in (heron_id, None):
-        assert ask("one", document_id)["sources"] == [{"document_name": "heron.txt", "page": 1}]
+        assert named(ask("one", document_id)["sources"]) == [{"document_name": "heron.txt", "page": 1}]
     assert len(seen) == 4 and all(names == {"search_this_document", "summarize_this_document"} for names in seen)
 
     seen.clear()
@@ -165,6 +170,16 @@ def test_chat_about_one_document_stays_with_it(client, monkeypatch):
     assert ask("one")["sources"] == []
     unknown = client.post("/agent/ask", json={"question": "q", "thread_id": "x", "document_id": heron_id})
     assert unknown.status_code == 404
+
+
+def test_documents_with_the_same_name_are_cited_by_id(client):
+    first = upload(client, "otter.txt", "Project Otter launch budget is 260000 euros.")
+    second = upload(client, "otter.txt", "Project Otter launch budget is 260000 euros.")
+
+    body, _ = ask_agent(client, ("search_all_documents", {"query": "Otter launch budget"}))
+
+    assert {source["document_id"] for source in body["sources"]} == {first, second}
+    assert named(body["sources"]) == [{"document_name": "otter.txt", "page": 1}] * 2
 
 
 def test_chosen_documents_are_read_without_the_cut_off(client):
@@ -182,7 +197,7 @@ def test_chosen_documents_are_read_without_the_cut_off(client):
         AIMessage(content="done"),
     ]
     body = client.post("/agent/ask", json={"question": "price?", "thread_id": "one", "document_id": heron_id}).json()
-    assert body["sources"] == [{"document_name": "heron.txt", "page": 1}]
+    assert named(body["sources"]) == [{"document_name": "heron.txt", "page": 1}]
 
 
 def test_asking_one_document_directly_uses_its_closest_passages_without_the_cut_off(client):
@@ -191,7 +206,7 @@ def test_asking_one_document_directly_uses_its_closest_passages_without_the_cut_
 
     assert client.post("/documents/search", json=question).json()["sources"] == []
     body = client.post(f"/documents/{heron_id}/ask", json=question).json()
-    assert body["sources"] == [{"document_name": "heron.txt", "page": 1}]
+    assert named(body["sources"]) == [{"document_name": "heron.txt", "page": 1}]
 
 
 def test_compare_returns_passages_from_each_document(client):
@@ -219,7 +234,7 @@ def test_compare_without_names_uses_all_documents(client):
     assert HERON in outputs[0] and EGRET in outputs[0]
     assert "## heron.txt\nSummary of heron.txt" in outputs[1] and "## egret.txt\nSummary of egret.txt" in outputs[1]
     assert len(app.state.llm_client.prompts) == 2
-    assert {"document_name": "egret.txt", "page": None} in body["sources"]
+    assert {"document_name": "egret.txt", "page": None} in named(body["sources"])
 
 
 def test_compare_without_names_needs_two_documents_and_limits_whole_comparisons(client, monkeypatch):
@@ -261,7 +276,7 @@ def test_summary_is_generated_once_and_removed_with_the_document(client):
     assert first.json()["summary"] == "summary 1"
     assert "summary 1" in outputs[0]
     assert len(app.state.llm_client.prompts) == 1
-    assert body["sources"] == [{"document_name": "heron.txt", "page": None}]
+    assert named(body["sources"]) == [{"document_name": "heron.txt", "page": None}]
 
     assert client.delete(f"/documents/{document_id}").status_code == 204
     assert client.post(f"/documents/{document_id}/summary").status_code == 404
@@ -281,7 +296,7 @@ def test_renamed_document_is_found_and_cited_by_its_new_name(client):
         client, ("search_documents", {"query": "Heron launch budget", "document_names": ["Launch plan.txt"]})
     )
     assert HERON in outputs[0]
-    assert body["sources"] == [{"document_name": "Launch plan.txt", "page": 1}]
+    assert named(body["sources"]) == [{"document_name": "Launch plan.txt", "page": 1}]
 
 
 def test_invalid_renames_are_rejected(client):
@@ -301,7 +316,7 @@ def stream(client, *script, thread_id="s"):
 
 
 def test_stream_reports_steps_then_answer_without_leaking_tool_output(client):
-    upload(client, "heron.txt", HERON)
+    heron_id = upload(client, "heron.txt", HERON)
     arguments = {"document_name": "heron.txt"}
     call = AIMessage(content="", tool_calls=[{"name": "summarize_document", "args": arguments, "id": "1"}])
 
@@ -311,7 +326,7 @@ def test_stream_reports_steps_then_answer_without_leaking_tool_output(client):
     turn = {
         "question": "Summarize it",
         "answer": "It is about Heron.",
-        "sources": [{"document_name": "heron.txt", "page": None}],
+        "sources": [{"document_name": "heron.txt", "page": None, "document_id": heron_id}],
         "steps": [step],
     }
     assert [event for event in events if event["type"] != "trace"] == [

@@ -9,6 +9,7 @@ export interface DocumentInfo {
 export interface Source {
   document_name: string;
   page: number | null; // null when the whole document was used
+  document_id?: string | null; // missing in answers saved before ids were kept
 }
 
 export interface Step {

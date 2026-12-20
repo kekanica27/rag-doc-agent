@@ -193,12 +193,6 @@ button.primary:hover:not(:disabled) { background: var(--accent-strong); }
 .answer pre { overflow-x: auto; padding: 1rem; border-radius: var(--radius); background: var(--panel); }
 .answer pre code { padding: 0; background: none; }
 
-.sources { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 1.25rem; }
-.sources li { padding: 0.25rem 0.8rem; border-radius: 99px; background: var(--accent-soft); color: var(--accent-strong); font-size: 0.85rem; font-weight: 500; overflow-wrap: anywhere; }
-
-.sources li:has(button) { padding: 0; }
-.sources button { padding: 0.25rem 0.8rem; text-align: left; }
-
 /* Debug */
 /* The debug view stays in the background: small, muted, a thin line instead of a panel. */
 .trace { margin: 0 0 1.25rem; padding: 0.1rem 0 0.1rem 0.6rem; border-left: 2px solid var(--line); color: var(--muted); font-size: 0.78rem; list-style: none; }
