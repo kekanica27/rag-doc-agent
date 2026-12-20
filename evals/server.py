@@ -3,8 +3,11 @@ Run the app for the prompt tests: real models, temporary storage, the PDFs in ev
 
     npm run server   # from evals/; stop with Ctrl+C, which deletes the temporary storage
 
+Set EVAL_PORT for both commands to use another port than 8001.
+
 Your own documents and chats are not touched.
 """
+import os
 import sys
 import tempfile
 import threading
@@ -17,7 +20,7 @@ import uvicorn
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.config import settings  # noqa: E402
 
-PORT = 8001
+PORT = int(os.environ.get("EVAL_PORT", 8001))
 DOCUMENTS = Path(__file__).parent / "documents"
 
 

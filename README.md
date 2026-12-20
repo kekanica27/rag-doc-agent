@@ -89,19 +89,28 @@ npm install
 Then start the eval server in one terminal and run the tests in another, both from `evals/`:
 
 ```bash
-npm run server   # the app on port 8001 with temporary storage and the PDFs in evals/documents
+npm run server   # the app on port 8001 with temporary storage and the three PDFs in evals/documents
 npm run eval     # ask every test question and check the answers
 npm run view     # optional: the results in the browser
 ```
 
 The server never touches your own documents and chats, and deletes its storage when stopped with Ctrl+C. The PDFs hold invented facts, so a right answer can only come from them.
 
-Tests are in `evals/promptfooconfig.yaml`. Each one asks a question, in a chat about one document when `document` is set, and checks the answer:
+The server never touches your own documents and chats, and deletes its storage when stopped with Ctrl+C. The three PDFs hold invented facts, so a right answer can only come from them. Two are launch plans with the same structure, to catch answers that mix them up. To use another port than 8001, set `EVAL_PORT` for both commands, for example `EVAL_PORT=8002 npm run server`. A full run takes about nine minutes with `gemma4:e4b`.
 
-- `javascript`: the tool calls and sources are in `context.providerResponse.metadata` (`tools`, `sources`), for example to check that a search tool was called.
-- `llm-rubric`: a model judges the answer against a description, for example that it is relevant and adds nothing unrelated. The judge is `gemma4:e4b`, set under `defaultTest`; a larger model judges more strictly.
+Tests are in `evals/promptfooconfig.yaml`. Each asks `query` in a new chat, about one document when `document` is set. Every check has a `metric` name, so the results show a score per kind of check:
 
-`evals/provider.py` connects promptfoo to the eval server. promptfoo 0.120.19 is the newest that runs on Node 22.6; with Node 22.22 or later it can be updated. `evals/documents/make_test_pdfs.py` rebuilds the PDFs (`pip install reportlab`).
+| Metric | Check | What it shows |
+|---|---|---|
+| `tool-call` | `javascript`, under `defaultTest` | The agent called one of the tools in the test's `metadata.tools`; `none` also accepts no call |
+| `answer` | `llm-rubric` | A model judges the answer against a description: the right facts and nothing unrelated |
+| `faithfulness` | `context-faithfulness` | Every claim in the answer comes from the passages the tools returned |
+| `recall` | `context-recall` | The passages hold everything the expected answer needs |
+| `relevance` | `context-relevance` | The share of returned sentences that are about the question. The search returns three passages for one fact, so it stays around 0.05; it is a score to compare runs and never fails |
+
+The `context-*` checks read the tool results, which `evals/provider.py` takes from the chat's debug trace and passes on as `metadata.context`; the tool calls and sources are in `metadata.tools` and `metadata.sources`. The judge is `gemma4:e4b`, set under `defaultTest`. It is not always consistent, so rerun a failure before acting on it; a larger model judges more reliably.
+
+promptfoo 0.120.19 is the newest that runs on Node 22.6; with Node 22.22 or later it can be updated. `evals/documents/make_test_pdfs.py` rebuilds the PDFs (`pip install reportlab`).
 
 ## Document API
 

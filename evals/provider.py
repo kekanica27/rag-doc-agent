@@ -1,9 +1,10 @@
 """promptfoo provider: asks the agent on the eval server (server.py) in a new chat for each test."""
+import os
 import uuid
 
 import httpx
 
-URL = "http://127.0.0.1:8001"
+URL = f"http://127.0.0.1:{os.environ.get('EVAL_PORT', 8001)}"
 
 
 def call_api(prompt, options, context):

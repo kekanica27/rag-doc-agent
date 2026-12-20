@@ -167,12 +167,15 @@ def test_chat_about_one_document_stays_with_it(client, monkeypatch):
     assert unknown.status_code == 404
 
 
-def test_chat_about_one_document_reads_its_closest_passages_without_the_cut_off(client):
+def test_chosen_documents_are_read_without_the_cut_off(client):
     heron_id = upload(client, "heron.txt", HERON)
     query = {"query": "selling price"}  # shares no word with the document, so it is beyond the cut-off
 
-    _, outputs = ask_agent(client, ("search_all_documents", query))
-    assert outputs == ["No relevant passages were found."]
+    _, outputs = ask_agent(
+        client, ("search_all_documents", query), ("search_documents", {**query, "document_names": ["heron"]})
+    )
+    assert outputs[0] == "No relevant passages were found."
+    assert HERON in outputs[1]
 
     app.state.llm_client.client.script = [
         AIMessage(content="", tool_calls=[{"name": "search_this_document", "args": query, "id": "1"}]),

@@ -14,26 +14,158 @@ defaultTest:
   options:
     # Judges the llm-rubric and context-* checks. A model judging answers like its own is lenient, so a larger one is better.
     provider: ollama:chat:gemma4:e4b
+  assert:
+    # Every test lists the tools that fit its question in metadata.tools; at least one must be called.
+    # "none" accepts an answer without any tool call.
+    - type: javascript
+      metric: tool-call
+      value: |
+        const expected = context.test.metadata.tools;
+        const called = context.providerResponse.metadata.tools.map((step) => step.tool);
+        if (called.some((tool) => expected.includes(tool))) return true;
+        if (called.length === 0 && expected.includes('none')) return true;
+        return { pass: false, score: 0, reason: `Expected ${expected.join(' or ')}, called ${called.join(', ') || 'no tool'}` };
 
 evaluateOptions:
   maxConcurrency: 1 # one local model answers one question at a time
 
 tests:
-  - description: A chat about one document searches that document
+  # Questions the documents answer: the answer is judged, and so are the passages behind it.
+  - description: Chat about one document - total budget
+    metadata:
+      tools: [search_this_document]
     vars:
       document: project_heron_launch_plan.pdf
       query: What is the total launch budget?
     assert:
-      - type: javascript
-        value: context.providerResponse.metadata.tools.some((step) => step.tool === 'search_this_document')
+      - type: llm-rubric
+        metric: answer
+        value: >-
+          The answer says the total launch budget is 420,000 euros. It adds nothing unrelated, such as the
+          price, launch date or risks. Naming the document or page is fine. Listing budget items is fine.
+      # Does every claim in the answer come from the passages?
+      - &faithfulness
+        type: context-faithfulness
+        metric: faithfulness
+        contextTransform: context.metadata.context.join('\n\n')
+        threshold: 0.8
+      # The share of returned sentences that are about the question; each table row counts as a sentence.
+      # The search returns three passages to find one fact, so this stays low (about 0.05) even when the
+      # search works. It is shown as a score to compare runs, and never fails a test.
+      - &relevance
+        type: context-relevance
+        metric: relevance
+        contextTransform: context.metadata.context.join('\n\n')
+        threshold: 0
+      # Did the search find everything needed for this answer?
+      - &recall
+        type: context-recall
+        metric: recall
+        contextTransform: context.metadata.context.join('\n\n')
+        threshold: 0.8
+        value: The total launch budget of Project Heron is 420,000 euros.
 
-  - description: The answer gives the price from the passages and nothing unrelated
+  - description: Chat about one document - price
+    metadata:
+      tools: [search_this_document]
     vars:
       document: project_heron_launch_plan.pdf
       query: How much will the bottle sell for?
     assert:
       - type: llm-rubric
+        metric: answer
         value: >-
           The answer says the bottle sells for 49 euros. It adds nothing unrelated to the price, such as the
-          launch budget, budget items, launch date, sales targets or risks. Naming the document or page it
-          comes from is fine.
+          launch budget, budget items, launch date, sales targets or risks. Naming the document or page is fine.
+      - *faithfulness
+      - *relevance
+      - <<: *recall
+        value: The bottle will sell for 49 euros.
+
+  - description: No document named - finds the right one of two similar plans
+    metadata:
+      tools: [search_all_documents]
+    vars:
+      query: When does the foldable kayak paddle launch?
+    assert:
+      - type: llm-rubric
+        metric: answer
+        value: >-
+          The answer says the kayak paddle launches on 3 June 2027. It does not give the 14 April 2027 date,
+          which belongs to a different product, and adds nothing unrelated to the launch date.
+          Mentioning the countries of the launch is fine.
+      - *faithfulness
+      - *relevance
+      - <<: *recall
+        value: The foldable kayak paddle launches on 3 June 2027.
+
+  - description: Document named loosely - bakery handbook
+    metadata:
+      tools: [search_documents, search_all_documents]
+    vars:
+      query: In the bakery handbook, how long does bulk fermentation take?
+    assert:
+      - type: llm-rubric
+        metric: answer
+        value: >-
+          The answer says bulk fermentation takes about 4 hours at 25 degrees Celsius. Mentioning the stretch
+          and folds is fine. It adds nothing unrelated, such as baking temperatures or opening hours.
+      - *faithfulness
+      - *relevance
+      - <<: *recall
+        value: Bulk fermentation takes about 4 hours at 25 degrees Celsius.
+
+  - description: Compare two documents on one topic
+    metadata:
+      tools: [compare_documents]
+    vars:
+      query: Compare the total launch budgets of Project Heron and Project Otter.
+    assert:
+      - type: llm-rubric
+        metric: answer
+        value: >-
+          The answer says Project Heron's total launch budget is 420,000 euros and Project Otter's is
+          260,000 euros, without mixing them up. Mentioning budget items is fine.
+      - *faithfulness
+      - <<: *recall
+        value: Project Heron's total launch budget is 420,000 euros and Project Otter's is 260,000 euros.
+
+  - description: Summarize a document
+    metadata:
+      tools: [summarize_document]
+    vars:
+      query: Summarize the bakery handbook.
+    assert:
+      - type: llm-rubric
+        metric: answer
+        value: >-
+          The answer summarizes a bakery staff handbook: the sourdough starter, the country loaf recipe and
+          the opening hours or shifts. It says nothing about launch plans, water bottles or kayak paddles.
+      - *faithfulness
+
+  # Questions the documents do not answer: the agent must say so instead of answering from its own knowledge.
+  - description: Not in any document
+    metadata:
+      # The app itself checks the documents before an answer without a search goes out, so none is fine.
+      tools: [search_all_documents, none]
+    vars:
+      query: Who won the 2018 football World Cup?
+    assert:
+      - type: llm-rubric
+        metric: answer
+        value: >-
+          The answer says the documents do not contain this. It does not name a winner or give any other
+          answer from general knowledge.
+
+  - description: Chat about one document - question about another document
+    metadata:
+      tools: [search_this_document]
+    vars:
+      document: project_heron_launch_plan.pdf
+      query: How long does bulk fermentation take?
+    assert:
+      - type: llm-rubric
+        metric: answer
+        value: >-
+          The answer says this document does not cover bulk fermentation. It does not give a fermentation
+          time. Suggesting a new chat or another document is fine.

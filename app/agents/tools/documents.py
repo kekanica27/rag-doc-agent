@@ -55,7 +55,8 @@ def create_document_tools(vector_store, db_path: Path, llm_client: LLMClient) ->
         Use only when the user says which document to look in. Otherwise use search_all_documents.
         """
         try:
-            result = document_service.search_documents(query, vector_store, db_path, document_names)
+            # The user chose these documents, so their closest passages are always worth reading: no cut-off.
+            result = document_service.search_documents(query, vector_store, db_path, document_names, cut_off=False)
         except DocumentLookupError as error:
             # A wrong name should not leave the question unanswered.
             result = search_everything(query)
